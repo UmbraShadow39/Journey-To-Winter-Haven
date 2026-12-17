@@ -424,6 +424,7 @@ def arena_quarters_interlude(warrior):
     crafter_stock = None      # v0.6.16: same pattern for crafter stock
     talked_bo = False
     talked_tom = False
+    talked_winter = False
 
     while True:
         clear_screen()
@@ -450,9 +451,18 @@ def arena_quarters_interlude(warrior):
         _stone = _stone_usable(warrior)
         if _stone:
             print(f"14) Use Waterlogged Stone ({_stone.stone_charges}/{_stone.stone_max_charges} charges) — restore AP")
-        from collectibles import is_october
+        # Frost Ring refill — show if ring equipped and not full
+        _frost_ring_rest = None
+        from combat import _get_frost_ring
+        _fr = _get_frost_ring(warrior)
+        if _fr and _fr.charges < _fr.max_charges:
+            _frost_ring_rest = _fr
+            print(f"16) ❄️ Refill Frost Ring ({_fr.charges}/{_fr.max_charges} charges — 1 AP = 2 charges)")
+        from collectibles import is_october, is_december
         if is_october() or getattr(warrior, "halloween_candy", 0) > 0:
-            print("H) 🎃 Visit Tom\'s Emporium of Darkness")
+            print("H) 🎃 Visit Tom\’s Emporium of Darkness")
+        if is_december() or getattr(warrior, "blackfrost_shards", 0) > 0:
+            print("W) ❄️ Visit the Lady of Winter")
         print("15) Rest until you’re called")
 
         raw = input("\nChoose: ")
@@ -598,12 +608,31 @@ def arena_quarters_interlude(warrior):
             else:
                 print("Invalid choice.\n")
 
+        elif choice == "16":
+            if _frost_ring_rest:
+                clear_screen()
+                from combat import player_frost_ring_refill
+                player_frost_ring_refill(warrior)
+                input("\nPress Enter...")
+            else:
+                print("Invalid choice.\n")
+
         elif choice.lower() == "h":
             from collectibles import is_october, halloween_vendor_scene
             if is_october() or getattr(warrior, "halloween_candy", 0) > 0:
                 clear_screen()
                 halloween_vendor_scene(warrior, first_visit=not talked_tom)
                 talked_tom = True
+                space(2)
+            else:
+                print("Invalid choice.\n")
+
+        elif choice.lower() == "w":
+            from collectibles import is_december, everwinter_vendor_scene
+            if is_december() or getattr(warrior, "blackfrost_shards", 0) > 0:
+                clear_screen()
+                everwinter_vendor_scene(warrior, first_visit=not talked_winter)
+                talked_winter = True
                 space(2)
             else:
                 print("Invalid choice.\n")
@@ -909,6 +938,7 @@ def ashenveil_prologue(warrior):
         "merchants have said. He hasn't mentioned it to you.",
         WIDTH
     ))
+    continue_text()
     space()
     print(wrap(
         "\"Eyes only. You don't go inside. You don't pick a fight. You don't try to be a hero. "

@@ -64,6 +64,7 @@ import importlib.util
 import os
 import py_compile
 import random
+import re
 import subprocess
 import sys
 import time
@@ -400,7 +401,7 @@ def _ruff(rules, excludes):
 # ======================================================================
 
 def _discover_monsters(monsters, include_bosses):
-    regulars = [c for c, _ in getattr(monsters, "MONSTER_TYPES", [])]
+    regulars = [c for c, _, _ in getattr(monsters, "MONSTER_TYPES", [])]
     bosses = []
     if include_bosses:
         bosses += [c for c, _ in getattr(monsters, "TIER4_BOSSES", [])]
@@ -482,10 +483,10 @@ def suite_loot(env, args):
                        ["poor", "normal", "uncommon", "rare", "epic",
                         "legendary", "mythril"])
     names = sorted({getattr(c(), "name", None)
-                    for c, _ in getattr(monsters, "MONSTER_TYPES", [])} - {None})
+                    for c, _, _ in getattr(monsters, "MONSTER_TYPES", [])} - {None})
     if args.monster:
         want = {getattr(c(), "name", None)
-                for c, _ in monsters.MONSTER_TYPES if c.__name__ == args.monster}
+                for c, _, _ in monsters.MONSTER_TYPES if c.__name__ == args.monster}
         names = [n for n in names if n in want]
 
     equip_item = getattr(equipment, "equip_item", None)
@@ -677,6 +678,697 @@ def suite_story(env, args):
 
 
 # ======================================================================
+#  Suite: BALANCE (combat simulation with player build profiles)
+# ======================================================================
+
+# --- Player build profiles ---
+# Each profile is a dict of skill_ranks overrides + stat point allocations.
+# stat_alloc: how to spend stat points (hp/atk/def/ap, weighted random).
+# skill_plan: list of (skill_key, target_rank) in priority order.
+# The sim applies points earned from level-ups according to these plans.
+
+BALANCE_PROFILES = {
+    "new_player": {
+        "desc": "Spreads points evenly — 1 rank in everything affordable",
+        "stat_alloc": {"hp": 1, "atk": 1, "def": 1},
+        "skill_plan": [
+            ("heal", 1), ("power_strike", 1), ("war_cry", 1),
+        ],
+    },
+    "healer_tank": {
+        "desc": "Maxes First Aid + stacks HP and DEF",
+        "stat_alloc": {"hp": 2, "def": 2, "atk": 1},
+        "skill_plan": [
+            ("heal", 5), ("iron_guard", 2),
+        ],
+    },
+    "glass_cannon": {
+        "desc": "All into ATK skills — Power Strike + War Cry",
+        "stat_alloc": {"hp": 1, "atk": 3, "def": 0},
+        "skill_plan": [
+            ("power_strike", 5), ("war_cry", 3),
+        ],
+    },
+    "balanced_fighter": {
+        "desc": "Power Strike + Heal, balanced stats",
+        "stat_alloc": {"hp": 2, "atk": 2, "def": 1},
+        "skill_plan": [
+            ("power_strike", 3), ("heal", 3), ("war_cry", 1),
+        ],
+    },
+    "def_break_specialist": {
+        "desc": "Defence Break focus — shred enemy armor",
+        "stat_alloc": {"hp": 1, "atk": 2, "def": 2},
+        "skill_plan": [
+            ("defence_break", 5), ("power_strike", 2), ("heal", 1),
+        ],
+    },
+}
+
+
+class _PrintCapture:
+    """Captures recent print() output so the BalanceBot can read it
+    to figure out what menu is currently displayed (since game menus
+    print options via print() then ask via input() with a bare prompt).
+    """
+    def __init__(self, real_print):
+        self._real_print = real_print
+        self._recent = []  # last N print calls
+        self._max = 30
+
+    def __call__(self, *args, **kwargs):
+        text = " ".join(str(a) for a in args)
+        self._recent.append(text)
+        if len(self._recent) > self._max:
+            self._recent = self._recent[-self._max:]
+        return self._real_print(*args, **kwargs)
+
+    def recent_text(self):
+        return "\n".join(self._recent)
+
+    def clear(self):
+        self._recent.clear()
+
+
+class BalanceBot(AutoPlayer):
+    """Smarter auto-player that uses captured print output to figure out
+    what menu is showing, then makes tactical combat decisions.
+
+    The game prints menu options via print() then asks for input with
+    a bare prompt like "Choose: ". This bot reads the captured print
+    output to know what menu it's looking at.
+    """
+
+    def __init__(self, warrior_ref=None, print_capture=None, **kw):
+        super().__init__(**kw)
+        self._warrior = warrior_ref
+        self._pcap = print_capture
+
+    def _find_highest_option(self, text):
+        """Find the highest numbered menu option in text."""
+        nums = re.findall(r'(\d+)\)', text)
+        if nums:
+            return str(max(int(n) for n in nums))
+        return "1"
+
+    def __call__(self, prompt=""):
+        if self.watch is not None and self.watch():
+            raise _Reached()
+        self.total += 1
+        if self.total > self.cap:
+            raise _MenuStuck(f"input cap {self.cap} exceeded")
+
+        p = (prompt or "").lower()
+        raw = prompt or ""
+
+        # Get recent printed text for context
+        ctx = self._pcap.recent_text().lower() if self._pcap else ""
+
+        # --- Press Enter / Continue prompts ---
+        if "press enter" in p or ("enter" in p and "continue" in p):
+            return ""
+
+        # --- Empty prompt = press enter ---
+        if p.strip() == "":
+            return ""
+
+        # --- Name prompt ---
+        if "name" in p and "?" in p:
+            return self.name
+
+        # --- Y/N prompts ---
+        if any(t in p for t in ("y/n", "y or n", "(y/n)", "yes/no")):
+            if "equip" in p:
+                return "y"
+            return "n"
+        yn_leadin = p.lstrip().startswith(
+            ("would you", "do you want", "do you wish", "do you have",
+             "are you sure", "shall ", "want to", "ready to"))
+        if yn_leadin and "1)" not in p and "2)" not in p:
+            if "equip" in p:
+                return "y"
+            return "n"
+
+        # --- Main combat menu (prompt includes full menu) ---
+        w = self._warrior
+        if w and "your move" in p:
+            potion_match = re.search(r'(\d)\)\s*potion', p)
+            special_match = re.search(r'(\d)\)\s*special', p)
+
+            potion_key = potion_match.group(1) if potion_match else None
+            special_key = special_match.group(1) if special_match else None
+
+            hp_pct = w.hp / max(1, w.max_hp)
+            has_potions = getattr(w, "potions", {}).get("heal", 0) > 0
+
+            if hp_pct < 0.40 and has_potions and potion_key:
+                return potion_key
+
+            has_offensive = (
+                w.skill_ranks.get("power_strike", 0) > 0
+                or w.skill_ranks.get("war_cry", 0) > 0
+                or w.skill_ranks.get("defence_break", 0) > 0
+            )
+            if has_offensive and w.ap >= 1 and special_key:
+                return special_key
+
+            return "1"  # basic attack
+
+        # --- Special/skills menu (prompt has skill names) ---
+        if w and ("=== skills ===" in p
+                  or "power strike" in p or "war cry" in p
+                  or "first aid" in p or "defence break" in p):
+            hp_pct = w.hp / max(1, w.max_hp)
+            if hp_pct < 0.50 and w.skill_ranks.get("heal", 0) > 0:
+                heal_match = re.search(r'(\d)\)\s*first aid', p)
+                if heal_match:
+                    return heal_match.group(1)
+            for skill in ["power strike", "war cry", "defence break"]:
+                match = re.search(rf'(\d)\)\s*{skill}', p)
+                if match:
+                    return match.group(1)
+            back_match = re.search(r'(\d)\)\s*back', p)
+            if back_match:
+                return back_match.group(1)
+            return "1"
+
+        # --- Bare "Choose:" prompt — use print context to decide ---
+        if "choose" in p and len(p.strip()) < 15:
+            # Rest/intermission menu
+            if "continue to next opponent" in ctx:
+                return self._find_highest_option(ctx)
+            # Potion menu
+            if "potion" in ctx and ("heal" in ctx or "health" in ctx):
+                heal_match = re.search(r'(\d)\)\s*(?:heal|health)', ctx)
+                if heal_match:
+                    return heal_match.group(1)
+                back_match = re.search(r'(\d)\)\s*back', ctx)
+                if back_match:
+                    return back_match.group(1)
+            # Spend points — skip
+            if "spend" in ctx and "points" in ctx:
+                back_match = re.search(r'(\d)\)\s*back', ctx)
+                if back_match:
+                    return back_match.group(1)
+                return self._find_highest_option(ctx)
+            # Loot equip
+            if "equip" in ctx:
+                return "y"
+            # Default: pick highest to skip/continue
+            return self._find_highest_option(ctx)
+
+        # --- Equip prompt ---
+        if "equip" in p and ("y/n" in p or "now?" in p):
+            return "y"
+
+        # --- Generic ">" prompt ---
+        if raw.strip() == ">":
+            return self.choice
+
+        # --- Anti-loop escalation ---
+        if prompt == self._last:
+            self._repeat += 1
+        else:
+            self._last = prompt
+            self._repeat = 0
+        if self._repeat > 0:
+            if self._repeat > 60:
+                raise _MenuStuck("menu prompt repeated too many times")
+            return self.ESCALATION[min(self._repeat - 1,
+                                       len(self.ESCALATION) - 1)]
+        return "1"
+
+
+def _apply_build_profile(warrior, profile, hero_mod, target_level=None):
+    """Apply a build profile's stat and skill investments to a warrior.
+
+    Instead of calling level_up() (which needs interactive input), we
+    manually simulate the RESULTS of leveling: a level-5 warrior gets
+    roughly 4 levels worth of random buffs + stat/skill points.
+
+    Average per level-up (from code inspection):
+      - 2 random buffs (20% chance of 3rd): HP+5, ATK+1, DEF+1, or AP+1
+      - 1 base stat point + sometimes an extra from specialization
+      - 2 base skill points + sometimes extra from specialization
+      - Level 5 gives 5+5 stat+skill points as a bonus
+
+    We approximate: for 4 level-ups (level 1 -> 5), a warrior gets:
+      ~8-10 random buff rolls, ~8 stat points, ~13 skill points
+    We just directly assign these based on the profile.
+    """
+    if target_level is None:
+        target_level = 5
+
+    levels_gained = target_level - 1
+    warrior.level = target_level
+
+    # --- Random buffs: 2 per level (simplified average) ---
+    # With 4 level-ups × 2.2 avg buffs = ~9 buff rolls
+    # Weights: HP 50%, ATK 30%, DEF 30%, ADR 20% (normalized)
+    # We'll give a fixed "average" distribution
+    buff_rolls = int(levels_gained * 2.2)
+    # v0.08: rebalanced buff distribution — HP was over-weighted at 38%
+    # giving ~15 free HP.  Real distribution is more even.
+    # HP ~25%, ATK ~30%, DEF ~25%, ADR ~20%
+    hp_buffs = int(buff_rolls * 0.25)
+    atk_buffs = int(buff_rolls * 0.30)
+    def_buffs = int(buff_rolls * 0.25)
+    # Apply random buffs as average baseline
+    warrior.max_hp += hp_buffs * 5   # each HP buff = +5
+    warrior.hp = warrior.max_hp
+    warrior.min_atk += atk_buffs     # each ATK buff = +1 min and max
+    warrior.max_atk += atk_buffs
+    warrior.defence += def_buffs
+    warrior.base_defence = getattr(warrior, "base_defence", 0) + def_buffs
+
+    # --- Stat points: 1 per level + bonus at level 5 ---
+    # v0.08: reduced level 5 bonus from 5 to 2 — real players rarely
+    # dump all bonus points into stats; most go to skills.  This brings
+    # sim HP from ~75 down to realistic ~50-55 range.
+    total_stat_points = levels_gained + (2 if target_level >= 5 else 0)
+
+    # Spend stat points according to profile weights
+    alloc = profile["stat_alloc"]
+    total_weight = sum(alloc.values()) or 1
+    for stat, weight in alloc.items():
+        points = round(total_stat_points * weight / total_weight)
+        for _ in range(points):
+            if total_stat_points <= 0:
+                break
+            if stat == "hp":
+                warrior.max_hp += 5
+                warrior.hp += 5
+            elif stat == "atk":
+                warrior.min_atk += 1
+                warrior.max_atk += 1
+            elif stat == "def":
+                warrior.defence += 1
+                warrior.base_defence = getattr(warrior, "base_defence", 0) + 1
+            total_stat_points -= 1
+
+    # Remaining stat points → HP (capped at 2 extra to prevent inflation)
+    # v0.08: real players spread leftover points; they don't all go HP
+    hp_dumps = 0
+    while total_stat_points > 0 and hp_dumps < 2:
+        warrior.max_hp += 5
+        warrior.hp += 5
+        total_stat_points -= 1
+        hp_dumps += 1
+
+    # --- Skill points: 2 per level + bonus at level 5 ---
+    # Level 5 gives 5 bonus skill points = 8 base + 5 bonus = 13
+    total_skill_points = (levels_gained * 2) + (5 if target_level >= 5 else 0)
+
+    # Spend skill points according to plan
+    skill_defs = getattr(hero_mod, "SKILL_DEFS", {})
+    for key, target_rank in profile["skill_plan"]:
+        if key not in skill_defs:
+            continue
+        costs = skill_defs[key].get("upgrade_costs", [])
+        current = warrior.skill_ranks.get(key, 0)
+        while current < target_rank and current < len(costs):
+            cost = costs[current]
+            if total_skill_points < cost:
+                break
+            total_skill_points -= cost
+            current += 1
+            warrior.skill_ranks[key] = current
+            if key not in getattr(warrior, "skills", set()):
+                warrior.skills.add(key)
+
+    # Dump remaining skill points into heal (always useful)
+    if "heal" in skill_defs:
+        costs = skill_defs["heal"].get("upgrade_costs", [])
+        current = warrior.skill_ranks.get("heal", 0)
+        while current < 5 and current < len(costs):
+            cost = costs[current]
+            if total_skill_points < cost:
+                break
+            total_skill_points -= cost
+            current += 1
+            warrior.skill_ranks["heal"] = current
+            if "heal" not in getattr(warrior, "skills", set()):
+                warrior.skills.add("heal")
+
+    # Heal to full after build application
+    warrior.hp = warrior.max_hp
+    warrior.max_overheal = int(warrior.max_hp * 1.10)
+
+
+def _run_balance_fight(env, difficulty, sex, profile_name, profile,
+                       monster_cls, is_boss, round_num, seed,
+                       warrior_level=None):
+    """Run one simulated fight. Returns (won: bool, error: str|None).
+
+    warrior_level: level to build the warrior at.  When None, uses
+    round_num as the level (level grows with round, capped at 5).
+    """
+    random.seed(seed)
+
+    combat_mod = env["combat"]
+    monsters_mod = env["monsters"]
+    hero_mod = env["hero"]
+    verbose = env["verbose"]
+
+    # Match warrior level to round if not specified
+    if warrior_level is None:
+        warrior_level = min(round_num, 5)   # demo cap is 5
+
+    # Create warrior with sex-specific stats
+    w = _fresh_warrior(env, difficulty, sex)
+
+    # Apply sex-specific base stats (normally done in story.py prologue)
+    if sex == "male":
+        w.max_hp = 30;  w.hp = 30
+        w.min_atk = 1;  w.max_atk = 6
+        w.defence = 0;  w.base_defence = 0
+        w.max_ap = 3;   w.ap = 3
+    else:
+        w.max_hp = 27;  w.hp = 27
+        w.min_atk = 2;  w.max_atk = 4
+        w.defence = 1;  w.base_defence = 1
+        w.max_ap = 4;   w.ap = 4
+    w.max_overheal = int(w.max_hp * 1.10)
+
+    # Apply build profile at the warrior's level (not always max)
+    _apply_build_profile(w, profile, hero_mod, target_level=warrior_level)
+
+    # Give potions scaled to level (player loots as they progress)
+    # Level 1: 1 potion, level 2-3: 2, level 4-5: 3
+    num_potions = min(1 + (warrior_level - 1) // 2, 3)
+    w.potions = {"heal": num_potions}
+
+    # Create monster with proper tier/level scaling
+    enemy = _make_monster(monster_cls, is_boss, monsters_mod)
+    if not is_boss:
+        tier = getattr(enemy, "tier", 1) or 1
+        lvl = monsters_mod.monster_level_for_round(tier, round_num)
+        enemy.level = lvl
+        try:
+            monsters_mod.apply_level_scaling(enemy, tier)
+        except Exception:
+            pass
+
+    # Wire up print capture + smart bot
+    pcap = _PrintCapture(builtins.print)
+    builtins.print = pcap
+    # Cap at 500 inputs — a real fight takes ~50-150 inputs.
+    # Anything longer is a stalemate (high DEF vs low ATK).
+    bot = BalanceBot(warrior_ref=w, print_capture=pcap, cap=500)
+    bot.choice = "1"
+    builtins.input = bot
+
+    # Patch rest_phase to skip the interactive menu (we only care about
+    # the fight itself, not the between-rounds menu navigation)
+    original_rest = getattr(combat_mod, "rest_phase", None)
+    combat_mod.rest_phase = lambda hero: None
+
+    # Run the fight
+    try:
+        with _silence(verbose):
+            result = combat_mod.battle(w, enemy, skip_rest=True)
+        won = bool(result)  # True/truthy = win
+        return won, None
+    except _MenuStuck as e:
+        # Could be a stalemate (healer vs weak enemy) or a real menu bug.
+        # If warrior is still alive, treat as a stalemate win.
+        if w.hp > 0:
+            return True, "stalemate"
+        return False, f"stuck: {e}"
+    except SystemExit:
+        # Game called sys.exit — treat as completed
+        return w.hp > 0, None
+    except Exception as e:
+        return False, f"{type(e).__name__}: {e}"
+    finally:
+        # Restore rest_phase and print
+        builtins.print = pcap._real_print
+        if original_rest:
+            combat_mod.rest_phase = original_rest
+
+
+def suite_balance(env, args):
+    """Balance simulation: run fights with various player builds and report
+    win rates across all monsters, difficulties, and sexes.
+
+    Usage:
+        python jtwh_test.py --only balance
+        python jtwh_test.py --only balance --trials 1000
+        python jtwh_test.py --only balance --monster Flayed_One
+    """
+    trials = args.trials
+    print(f"\n{_B}== BALANCE: combat simulation ({trials} trials per matchup) =={_0}")
+    r = Result("balance")
+
+    monsters_mod = env["monsters"]
+    regulars, bosses = _discover_monsters(monsters_mod, not args.no_bosses)
+
+    # Force-include seasonal monsters that are FINALIZED but may not
+    # be in MONSTER_TYPES right now (Halloween is October-only).
+    # NOTE: Winter Solstice monsters (Elf_On_A_Shelf, Killer_Frosty,
+    # Mutated_Gingerbread_Man, Krampus) are unfinished concepts —
+    # do NOT include until they're finalized in a future release.
+    try:
+        from collectibles import (
+            Giant_Animated_Jack_O_Lantern, The_Trickster, Female_Werewolf,
+        )
+        for seasonal_cls in [Giant_Animated_Jack_O_Lantern,
+                             The_Trickster, Female_Werewolf]:
+            if seasonal_cls not in regulars:
+                regulars.append(seasonal_cls)
+    except ImportError:
+        pass
+
+    if args.monster:
+        regulars = [c for c in regulars if c.__name__ == args.monster]
+        bosses = [c for c in bosses if c.__name__ == args.monster]
+    roster = [(c, False) for c in regulars] + [(c, True) for c in bosses]
+
+    # Deduplicate roster (seasonal injection can cause dupes)
+    seen_names = set()
+    unique_roster = []
+    for cls, is_boss in roster:
+        name = cls.__name__
+        if name not in seen_names:
+            seen_names.add(name)
+            unique_roster.append((cls, is_boss))
+    roster = unique_roster
+
+    # Build tier lookup from MONSTER_TYPES (the game's official tier table).
+    # Format: (Class, weight, exclusion) where weight maps 1:1 to tier.
+    # Bosses in TIER4_BOSSES have tier 5 (Fallen_Warrior is tier 4 gate).
+    MONSTER_TIER_MAP = {}
+    for cls_ref, weight, _excl in monsters_mod.MONSTER_TYPES:
+        MONSTER_TIER_MAP[cls_ref.__name__] = weight
+    # Fallen Warrior is the tier 4 gate boss (player typically level 4)
+    MONSTER_TIER_MAP["Fallen_Warrior"] = 4
+    # Final bosses (Chimera, Patronus) are tier 5 (player at level 5)
+    for boss_cls, _w in monsters_mod.TIER4_BOSSES:
+        MONSTER_TIER_MAP[boss_cls.__name__] = 5
+    # Seasonal monsters that may not be in MONSTER_TYPES right now
+    # Halloween
+    MONSTER_TIER_MAP.setdefault("Giant_Animated_Jack_O_Lantern", 1)
+    MONSTER_TIER_MAP.setdefault("The_Trickster", 2)
+    MONSTER_TIER_MAP.setdefault("Female_Werewolf", 3)
+    # Winter Solstice
+    MONSTER_TIER_MAP.setdefault("Elf_On_A_Shelf", 1)
+    MONSTER_TIER_MAP.setdefault("Mutated_Gingerbread_Man", 2)
+    MONSTER_TIER_MAP.setdefault("Killer_Frosty", 3)
+    MONSTER_TIER_MAP.setdefault("Krampus", 4)
+
+    # Map tiers to the rounds (and thus warrior levels) they face
+    tier_rounds = {1: [1, 2], 2: [2, 3], 3: [3, 4], 4: [4], 5: [5]}
+
+    total_matchups = (len(roster) * len(DIFFICULTIES) * len(SEXES)
+                      * len(BALANCE_PROFILES))
+    print(f"  {len(roster)} monsters × {len(DIFFICULTIES)} difficulties "
+          f"× {len(SEXES)} sexes × {len(BALANCE_PROFILES)} builds "
+          f"× {trials} trials")
+    print(f"  = {total_matchups * trials:,} total fights\n")
+
+    # Collect results: {(monster, difficulty, sex, profile): {wins, total, errors}}
+    results_data = {}
+    errors_found = []
+    fight_count = 0
+
+    # Restore original player after we're done
+    original_input = builtins.input
+
+    for cls, is_boss in roster:
+        monster_name = cls.__name__
+        # Use the game's MONSTER_TYPES table, fall back to attr or guess
+        tier = MONSTER_TIER_MAP.get(
+            monster_name,
+            getattr(cls(), "tier", None) or (5 if is_boss else 2))
+        # Pick representative rounds for this tier
+        rounds = tier_rounds.get(tier, [3])
+
+        for d in DIFFICULTIES:
+            for s in SEXES:
+                for prof_name, profile in BALANCE_PROFILES.items():
+                    key = (monster_name, d, s, prof_name)
+                    wins = 0
+                    errors = 0
+
+                    for t in range(trials):
+                        rnd = rounds[t % len(rounds)]
+                        # Warrior level matches the round (like real gameplay)
+                        wlvl = min(rnd, 5)
+                        seed = (7919 * t
+                                + hash((monster_name, d, s, prof_name)) % 104729)
+                        try:
+                            won, err = _run_balance_fight(
+                                env, d, s, prof_name, profile,
+                                cls, is_boss, rnd, seed,
+                                warrior_level=wlvl)
+                            if won:
+                                wins += 1
+                            if err:
+                                errors += 1
+                                if len(errors_found) < 20:
+                                    errors_found.append(
+                                        f"{monster_name}[{d}/{s}/{prof_name}] "
+                                        f"trial {t}: {err}")
+                        except Exception as e:
+                            errors += 1
+                            if len(errors_found) < 20:
+                                errors_found.append(
+                                    f"{monster_name}[{d}/{s}/{prof_name}] "
+                                    f"trial {t}: {type(e).__name__}: {e}")
+
+                        fight_count += 1
+                        # Progress indicator every 500 fights
+                        if fight_count % 500 == 0:
+                            print(f"  ... {fight_count:,} fights completed",
+                                  flush=True)
+
+                    results_data[key] = {
+                        "wins": wins, "total": trials, "errors": errors}
+
+    # Restore original input
+    builtins.input = original_input
+    env["player"].reset()
+    builtins.input = env["player"]
+
+    # --- Print report ---
+    print(f"\n  {_B}{'─' * 78}{_0}")
+    print(f"  {_B}BALANCE REPORT — {fight_count:,} fights completed{_0}")
+    print(f"  {_B}{'─' * 78}{_0}")
+
+    # Group by monster for readability
+    monster_summary = {}  # {monster: {total_wins, total_fights}}
+    for (monster, diff, sex, prof), data in results_data.items():
+        if monster not in monster_summary:
+            monster_summary[monster] = {"wins": 0, "total": 0, "by_diff": {},
+                                        "by_prof": {}, "by_sex": {}}
+        ms = monster_summary[monster]
+        ms["wins"] += data["wins"]
+        ms["total"] += data["total"]
+
+        # By difficulty
+        if diff not in ms["by_diff"]:
+            ms["by_diff"][diff] = {"wins": 0, "total": 0}
+        ms["by_diff"][diff]["wins"] += data["wins"]
+        ms["by_diff"][diff]["total"] += data["total"]
+
+        # By profile
+        if prof not in ms["by_prof"]:
+            ms["by_prof"][prof] = {"wins": 0, "total": 0}
+        ms["by_prof"][prof]["wins"] += data["wins"]
+        ms["by_prof"][prof]["total"] += data["total"]
+
+        # By sex
+        if sex not in ms["by_sex"]:
+            ms["by_sex"][sex] = {"wins": 0, "total": 0}
+        ms["by_sex"][sex]["wins"] += data["wins"]
+        ms["by_sex"][sex]["total"] += data["total"]
+
+    # Sort by win rate (most dangerous monsters first)
+    sorted_monsters = sorted(
+        monster_summary.items(),
+        key=lambda x: x[1]["wins"] / max(1, x[1]["total"]))
+
+    print(f"\n  {'Monster':<30} {'Overall':>8}  {'Noob':>8}  "
+          f"{'Warrior':>8}  {'Champion':>8}")
+    print(f"  {'─' * 30} {'─' * 8}  {'─' * 8}  {'─' * 8}  {'─' * 8}")
+
+    for monster, ms in sorted_monsters:
+        overall = f"{100 * ms['wins'] / max(1, ms['total']):.0f}%"
+        diffs = []
+        for d in DIFFICULTIES:
+            dd = ms["by_diff"].get(d, {"wins": 0, "total": 0})
+            pct = 100 * dd["wins"] / max(1, dd["total"])
+            diffs.append(f"{pct:.0f}%")
+        print(f"  {monster:<30} {overall:>8}  {diffs[0]:>8}  "
+              f"{diffs[1]:>8}  {diffs[2]:>8}")
+
+    # Profile breakdown
+    print(f"\n  {_B}Win Rate by Build Profile:{_0}")
+    print(f"  {'Profile':<25} ", end="")
+    for d in DIFFICULTIES:
+        print(f" {d:>10}", end="")
+    print()
+    print(f"  {'─' * 25} ", end="")
+    for _ in DIFFICULTIES:
+        print(f" {'─' * 10}", end="")
+    print()
+
+    for prof_name in BALANCE_PROFILES:
+        print(f"  {prof_name:<25} ", end="")
+        for d in DIFFICULTIES:
+            w_total = sum(v["wins"] for (m, dd, s, p), v in results_data.items()
+                         if p == prof_name and dd == d)
+            f_total = sum(v["total"] for (m, dd, s, p), v in results_data.items()
+                          if p == prof_name and dd == d)
+            pct = 100 * w_total / max(1, f_total)
+            print(f" {pct:>9.1f}%", end="")
+        print()
+
+    # Sex breakdown
+    print(f"\n  {_B}Win Rate by Sex:{_0}")
+    for s in SEXES:
+        w_total = sum(v["wins"] for (m, d, sx, p), v in results_data.items()
+                      if sx == s)
+        f_total = sum(v["total"] for (m, d, sx, p), v in results_data.items()
+                      if sx == s)
+        pct = 100 * w_total / max(1, f_total)
+        print(f"  {s:<10} {pct:.1f}%")
+
+    # Flag concerning win rates
+    print(f"\n  {_B}Balance Flags:{_0}")
+    flags = 0
+    for monster, ms in sorted_monsters:
+        overall_pct = 100 * ms["wins"] / max(1, ms["total"])
+        if overall_pct > 95:
+            print(f"  {_Y}⚠ {monster}: {overall_pct:.0f}% win rate — "
+                  f"may be too easy{_0}")
+            flags += 1
+            r.record(f"{monster} too easy", "FLAG",
+                     f"{overall_pct:.0f}% player win rate")
+        elif overall_pct < 20:
+            print(f"  {_R}⚠ {monster}: {overall_pct:.0f}% win rate — "
+                  f"may be too hard{_0}")
+            flags += 1
+            r.record(f"{monster} too hard", "FLAG",
+                     f"{overall_pct:.0f}% player win rate")
+
+    if flags == 0:
+        print(f"  {_G}No extreme outliers detected.{_0}")
+
+    # Errors
+    if errors_found:
+        print(f"\n  {_Y}Errors during simulation ({len(errors_found)} shown):{_0}")
+        for err in errors_found[:10]:
+            print(f"    {err}")
+
+    # Record overall as a pass (balance is informational, not pass/fail)
+    r.record("balance_simulation", "PASS",
+             f"{fight_count} fights, {len(errors_found)} errors")
+    r.report()
+    return r
+
+
+# ======================================================================
 #  CLI
 # ======================================================================
 
@@ -684,6 +1376,7 @@ SUITES = {
     "smoke": suite_smoke, "lint": suite_lint, "combat": suite_combat,
     "loot": suite_loot, "progression": suite_progression,
     "endings": suite_endings, "story": suite_story,
+    "balance": suite_balance,
 }
 DEFAULT_ORDER = ["smoke", "lint", "combat", "loot", "progression",
                  "endings", "story"]

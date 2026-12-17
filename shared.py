@@ -263,13 +263,18 @@ def monster_math_breakdown(attacker, defender, raw_roll, actual_physical, *,
     print(wrap(line))
 
 
-def monster_deal_damage(attacker, defender, raw_roll, *, extra_parts=None, tag=None):
+def monster_deal_damage(attacker, defender, raw_roll, *, extra_parts=None, tag=None,
+                        bypass_defence=False):
     extra_parts = extra_parts or []
     if raw_roll and raw_roll > 0:
         reduction = getattr(defender, "chimera_atk_reduction", 0.0)
         if reduction:
             raw_roll = max(1, int(raw_roll * (1.0 - reduction)))
-        actual_physical = defender.apply_defence(raw_roll, attacker=attacker)
+        if bypass_defence:
+            # v0.08: Psychic attacks ignore armour — true damage
+            actual_physical = raw_roll
+        else:
+            actual_physical = defender.apply_defence(raw_roll, attacker=attacker)
     else:
         actual_physical = 0
     extra_total = sum(int(x) for _, x in extra_parts)
@@ -415,6 +420,14 @@ class Equipment:
         vine_max_turns=0,         # Vine Totem — how many turns entangle lasts
         vine_max_charges=0,       # Vine Totem — max charges the totem holds
         vine_charges=0,           # Vine Totem — current charges
+        # ── Arcane Bow (Hobgoblin Arcane Archer loot) ──
+        dot_turns=0,              # Arcane Bow — decaying DoT duration in turns
+        freeze_turns=0,           # Arcane Bow — ice element freeze duration
+        # ── Frost Ring (Frost Sprite loot — first ring item) ──
+        charges=0,                # Frost Ring — current charge count
+        ring_min_dmg=0,           # Frost Ring — min Ice Bolt damage per charge
+        ring_max_dmg=0,           # Frost Ring — max Ice Bolt damage per charge
+        refill_ap=1,              # Frost Ring — legacy field (refill is now 1 AP = 2 charges)
     ):
         self.name             = name
         self.base_name        = name   # preserved for socket rename/revert
@@ -482,6 +495,14 @@ class Equipment:
         self.vine_max_turns     = vine_max_turns
         self.vine_max_charges   = vine_max_charges
         self.vine_charges       = vine_charges
+        # Arcane Bow
+        self.dot_turns          = dot_turns
+        self.freeze_turns       = freeze_turns
+        # Frost Ring
+        self.charges            = charges
+        self.ring_min_dmg       = ring_min_dmg
+        self.ring_max_dmg       = ring_max_dmg
+        self.refill_ap          = refill_ap
 
     # ---------- Socket system helpers (v0.6.16) ----------
 
@@ -586,12 +607,24 @@ class Equipment:
         elif self.def_debuff > 0:
             lines.append(f"  📉 On hit: -{int(self.def_debuff*100)}% DEF ({self.debuff_turns} turns)")
         if self.max_charges > 0:
-            base_str = f"+{self.base_atk} ATK (base), " if self.base_atk > 0 else ""
-            lines.append(f"  ⚡ {base_str}+1 ATK per charge (max {self.max_charges})")
-            atk_d = getattr(self, "enemy_atk_drain", 1)
-            def_d = getattr(self, "enemy_def_drain", 1)
-            drain_str = f"-{atk_d} ATK" + (f" / -{def_d} DEF" if def_d > 0 else "")
-            lines.append(f"  📉 Each charge: enemy {drain_str}")
+            # Frost Ring (or any ring with magic bolt stats) — show ring-specific info
+            if self.slot == "ring" and getattr(self, "ring_min_dmg", 0) > 0:
+                spell_name = "Blizzard Bolt" if self.name == "Ring of Blizzard" else "Ice Bolt"
+                spell_icon = "🌨️" if self.name == "Ring of Blizzard" else "❄️"
+                lines.append(f"  {spell_icon} {spell_name}: {self.ring_min_dmg}-{self.ring_max_dmg} magic dmg")
+                lines.append(f"  🔋 Charges: {self.charges}/{self.max_charges}")
+                if getattr(self, "refill_ap", 1) > 0:
+                    lines.append(f"  🔄 Refill: 1 AP = 2 charges")
+                else:
+                    lines.append(f"  🚫 No refill")
+            else:
+                # Generic charge-based melee weapon (e.g. Plague Fang)
+                base_str = f"+{self.base_atk} ATK (base), " if self.base_atk > 0 else ""
+                lines.append(f"  ⚡ {base_str}+1 ATK per charge (max {self.max_charges})")
+                atk_d = getattr(self, "enemy_atk_drain", 1)
+                def_d = getattr(self, "enemy_def_drain", 1)
+                drain_str = f"-{atk_d} ATK" + (f" / -{def_d} DEF" if def_d > 0 else "")
+                lines.append(f"  📉 Each charge: enemy {drain_str}")
         return lines
 
     def short_label(self):
@@ -681,6 +714,32 @@ class Creator:
             return max(1, damage)
 
         effective_def = max(0, self.defence - getattr(self, "acid_defence_loss", 0))
+
+        # Iron Guard: percentage-based physical damage reduction (replaces old
+        # simple Defend). Only reduces physical attacks — DEF-ignoring specials
+        # (Chaos Breath, Patronus Smite, Psychic Shred) bypass this entirely
+        # because they never reach apply_defence() or use defence_break=True.
+        ig_turns = getattr(self, "iron_guard_turns", 0)
+        ig_pct   = getattr(self, "iron_guard_pct", 0.0)
+        ig_impenetrable = getattr(self, "iron_guard_impenetrable", False)
+
+        if ig_impenetrable:
+            # R5 Impenetrable turn — ALL physical damage reduced to 0
+            print(wrap(
+                f"🛡️ {self.name}'s Impenetrable Guard absorbs the entire blow!"
+            ))
+            return 0
+        elif ig_turns > 0 and ig_pct > 0:
+            # Percentage reduction applied BEFORE normal DEF calculation
+            reduced = max(1, int(damage * (1.0 - ig_pct)))
+            pct_blocked = damage - reduced
+            damage = reduced
+            if pct_blocked > 0:
+                print(wrap(
+                    f"🛡️ Iron Guard absorbs {pct_blocked} damage! "
+                    f"(-{int(ig_pct * 100)}% physical)"
+                ))
+
         blocked_amount = min(effective_def, damage)
         block_ratio = (blocked_amount / damage) if damage > 0 else 0
 

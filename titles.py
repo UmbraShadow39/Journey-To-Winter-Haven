@@ -47,6 +47,7 @@ TITLE_DISPLAY = {
     "charismatic_speaker":  "Charismatic Speaker",
     "armor_piercer":        "Armor Piercer",
     "death_apprentice":     "Death's Apprentice",
+    "tank":                 "Tank",
 
     # --- Skill breadth titles ---
     "chinker":              "Chinker",
@@ -75,6 +76,8 @@ TITLE_DISPLAY = {
     "warrior_bestiary_master":  "Warrior Bestiary Master",
     "champion_bestiary_master": "Champion Bestiary Master",
     "spirit_of_halloween":      "Spirit of Halloween",
+    "frostborn":                "Frostborn",
+    "ace":                      "Ace",
 }
 
 
@@ -86,6 +89,12 @@ TITLE_BUFFS = {
     "chinker":              {"max_atk": 1, "min_atk": 1},
     "death_delver":         {"max_hp": 5},
     "true_jack_of_all_trades": {
+        "max_hp": 5, "max_atk": 1, "min_atk": 1,
+        "defence": 1, "max_ap": 1,
+        "perm_special": 1, "berserk_bonus": 1,
+    },
+    "tank":                 {"defence": 2},
+    "ace":                  {
         "max_hp": 5, "max_atk": 1, "min_atk": 1,
         "defence": 1, "max_ap": 1,
         "perm_special": 1, "berserk_bonus": 1,
@@ -279,6 +288,45 @@ def check_true_jack_of_all_trades(hero):
     award_title_with_buff(hero, "true_jack_of_all_trades")
 
 
+def check_ace(hero):
+    """
+    Award the Ace title once the hero has rank 1 or higher in every
+    non-seasonal skill (8 of 9 — Frost Bolt excluded because it's
+    December-only).
+
+    This is the ultimate breadth achievement — the player must meet
+    every skill's prerequisites (two weapons for Dual Wielder, magic
+    weapon for Arcane Proficiency) AND spend points across all 8
+    skills instead of deep-investing in a few.
+
+    Buffs (applied once via award_title_with_buff):
+      +5 Max HP  |  +1 ATK  |  +1 DEF  |  +1 Max AP
+      +1 Adrenaline (perm_special)  |  +1 Berserk damage
+    """
+    if "ace" in hero.titles:
+        return  # already earned
+
+    # Every skill EXCEPT frost_bolt (seasonal — December only)
+    ace_skills = [
+        "power_strike", "heal", "war_cry", "defence_break",
+        "death_defier", "dual_wielder", "arcane_proficiency", "iron_guard",
+    ]
+    if not all(hero.skill_ranks.get(s, 0) >= 1 for s in ace_skills):
+        return
+
+    print("\n" + "=" * 50)
+    print("🃏  TITLE UNLOCKED: Ace!")
+    print("=" * 50)
+    print("You have unlocked every art of war the arena offers.")
+    print("Blade, shield, spell, fist — nothing is beyond your reach.")
+    print()
+    print("  +5 HP  |  +1 ATK  |  +1 DEF  |  +1 AP")
+    print("  +1 Adrenaline  |  +1 Berserk Power")
+    print("=" * 50)
+
+    award_title_with_buff(hero, "ace")
+
+
 def check_skill_mastery(hero, skill_key):
     """
     Check if a skill just hit rank 5 and award the matching mastery title.
@@ -298,6 +346,7 @@ def check_skill_mastery(hero, skill_key):
         "defence_break":  "armor_piercer",
         "death_defier":   "death_apprentice",
         "dual_wielder":   "assassin",  # Session 19
+        "iron_guard":     "tank",
     }
 
     title_key = MASTERY_MAP.get(skill_key)
@@ -315,6 +364,7 @@ def check_skill_mastery(hero, skill_key):
         "armor_piercer":       "Armor Piercer",
         "death_apprentice":    "Death's Apprentice",
         "assassin":            "Assassin",
+        "tank":                "Tank",
     }
 
     # TODO (Session 19): bleed dmg/turns for Assassin's passive not yet
@@ -327,6 +377,7 @@ def check_skill_mastery(hero, skill_key):
         "armor_piercer":       "Passive: Your basic attacks reduce enemy DEF by 1 each hit.",
         "death_apprentice":    "Passive: Death Defier costs 1 less AP. When Death Defier saves you, death itself reaches through you — the enemy takes 20% of your max HP as psychic damage, ignoring defence.",
         "assassin":            "Passive: Your attacks have a 10% chance to inflict bleed. [dmg/turns TBD]",
+        "tank":                "+2 DEF permanently. Your mastery of defensive combat has hardened you.",
     }
 
     print("\n" + "=" * 50)

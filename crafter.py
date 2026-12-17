@@ -50,6 +50,18 @@ import random
 
 
 # ============================================================
+# SEASONAL HELPERS
+# ============================================================
+def _is_december_cached():
+    """Check once per session whether it's December."""
+    try:
+        from collectibles import is_december
+        return is_december()
+    except ImportError:
+        return False
+
+
+# ============================================================
 # NAVIGATION — jump straight back to the crafter main menu
 # ============================================================
 #
@@ -1969,8 +1981,9 @@ def apply_all_set_bonuses(warrior):
     """
     apply_wolf_set_bonus(warrior)
     apply_dire_wolf_set_bonus(warrior)
-    from collectibles import apply_halloween_set_bonus
+    from collectibles import apply_halloween_set_bonus, apply_winter_gear_set_bonus
     apply_halloween_set_bonus(warrior)
+    apply_winter_gear_set_bonus(warrior)
 
 
 # ============================================================
@@ -2926,6 +2939,55 @@ def _weapon_socket_loop(warrior):
 
 
 # ============================================================
+# v0.8.14: BLACKFROST SHARD SHOP — December only
+# ============================================================
+BLACKFROST_SHARD_PRICE = 10   # gold per shard
+
+def _buy_blackfrost_shards(warrior):
+    """Simple buy loop — player picks how many shards to buy at 10g each."""
+    from shared import wrap as _wrap, clear_screen as _clear_screen
+
+    while True:
+        _clear_screen()
+        shards = getattr(warrior, "blackfrost_shards", 0)
+        print("=" * 52)
+        print(f"  ❄️  Blackfrost Shards   |   Your Gold: {warrior.gold}g")
+        print("=" * 52)
+        print()
+        print(_wrap(
+            "The crafter pulls a frost-rimed box from under the table. "
+            "'These turned up in a dwarven ruin last winter. Pure blackfrost — "
+            "ten gold a piece. Take as many as you need.'"
+        ))
+        print()
+        print(f"  💎 You have: {shards} Blackfrost Shards")
+        print(f"  💰 Price: {BLACKFROST_SHARD_PRICE}g each")
+        max_afford = warrior.gold // BLACKFROST_SHARD_PRICE
+        print(f"  📦 You can afford: {max_afford}")
+        print()
+        print("  Enter a number to buy, or 0 to go back.")
+        print()
+        choice = input("  > ").strip()
+        if choice == "0" or choice == "":
+            return
+        if choice.lower() == "m":
+            raise _ReturnToCrafterMenu()
+        if not choice.isdigit() or int(choice) < 1:
+            continue
+        qty = int(choice)
+        cost = qty * BLACKFROST_SHARD_PRICE
+        if cost > warrior.gold:
+            print(f"\n  Not enough gold. You need {cost}g but have {warrior.gold}g.")
+            input("\n  Press Enter...")
+            continue
+        warrior.gold -= cost
+        warrior.blackfrost_shards = getattr(warrior, "blackfrost_shards", 0) + qty
+        print(f"\n  ❄️ Bought {qty} Blackfrost Shard{'s' if qty > 1 else ''} for {cost}g!")
+        print(f"  💎 Total shards: {warrior.blackfrost_shards}")
+        input("\n  Press Enter...")
+
+
+# ============================================================
 # PUBLIC ENTRY POINT — full crafter scene
 # ============================================================
 
@@ -2963,6 +3025,11 @@ def crafter_scene(warrior, stock=None):
         print("  3) Socket items into your gear  💎")   # v0.6.16
         print("  4) Sell components to the crafter (half price)")  # v0.7.13
         print("  5) Cure raw pelts  🧪")  # v0.7.17
+        # v0.8.14: Seasonal — Blackfrost Shards available during December
+        _dec = _is_december_cached()
+        if _dec:
+            shards_owned = getattr(warrior, "blackfrost_shards", 0)
+            print(f"  6) Buy Blackfrost Shards  ❄️  (10g each — you have {shards_owned})")
         print("  0) Leave")
         print()
         choice = input("  > ").strip()
@@ -2996,3 +3063,5 @@ def crafter_scene(warrior, stock=None):
                 _cure_pelts_menu(warrior)
             except _ReturnToCrafterMenu:
                 pass
+        elif choice == "6" and _dec:   # v0.8.14 — Winter only
+            _buy_blackfrost_shards(warrior)

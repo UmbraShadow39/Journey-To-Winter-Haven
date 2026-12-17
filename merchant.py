@@ -805,7 +805,6 @@ def _show_category_picker(stock, warrior):
     print(f"  4) 🧪 Potions               ({potion_avail} available)")
     print()
     print(f"  S) Sell items from your bag")
-    print(f"  S) Sell items from your bag")
     print(f"  0) Leave the merchant")
     
     print()

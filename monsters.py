@@ -58,7 +58,7 @@ __all__ = [
     "Brittle_Skeleton", "rot_thrust", "Imp", "Wolf_Pup", "Dire_Wolf_Pup", "Red_Slime",
     "Fallen_Warrior", "Noob_Ghost", "Wolf_Pup_Rider", "Javelina",
     "Hydra_Hatchling", "Flayed_One", "Drowned_One",
-    "Giant_Diseased_Rat",
+    "Giant_Diseased_Rat", "Hobgoblin_Arcane_Archer_Apprentice",
     "Young_Chimera", "Patronus",
 
     # Monster AI / special-move functions (public)
@@ -78,6 +78,7 @@ __all__ = [
     "chimera_combo_bonus", "chimera_special_dispatcher",
     "patronus_double_strike", "patronus_war_cry", "patronus_power_charge",
     "patronus_first_aid", "patronus_defence_break",
+    "arcane_shot",
     "patronus_ai", "patronus_smite", "_restore_patronus_smite_def",
 
     # Encounter helpers
@@ -90,6 +91,7 @@ __all__ = [
     "MONSTER_TYPES", "TIER4_BOSSES", "LEVEL_TITLES",
     "CHIMERA_TIER1_POOL", "CHIMERA_TIER2_POOL", "CHIMERA_TIER3_POOL",
     "CHIMERA_ELEMENTS", "HEAL_PERCENTS_ENEMY", "CHIMERA_PASSIVE_HEAL_PCT",
+    "ELEMENTAL_TYPES", "NON_ELEMENTAL_TYPES",
 
     # Underscored helpers main calls back into. `import *` skips
     # underscored names by default — listing them here forces export.
@@ -98,11 +100,13 @@ __all__ = [
     "_clear_psychic_drown",
     "_restore_chaos_breath_stats",
     "_restore_patronus_def",
+    "_tick_arcane_dot", "_clear_arcane_dot",
     "_tick_patronus_war_cry",
     "_tick_patronus_def_break",
     "_tick_patronus_passive_first_aid",
 ]
-
+ELEMENTAL_TYPES = ["fire", "poison", "acid", "ice"]
+NON_ELEMENTAL_TYPES = ["rot", "disease", "bleed", "psychic", "chaos", "paralyze"]
 
 # ===============================
 # Monster AI Helpers
@@ -169,76 +173,76 @@ def monster_ai_check(monster, turn_number):
 # ===============================
 # Monster Special Moves
 # ===============================
-def slime_poison_spit(slime, hero):
-    if slime.ap <= 0:
+def slime_poison_spit(enemy, warrior):
+    if enemy.ap <= 0:
         return None
 
-    slime.ap -= 1
+    enemy.ap -= 1
 
-    b = lvl_bonus(slime)
+    b = lvl_bonus(enemy)
 
-    is_chimera = hasattr(slime, "chimera_tier1")
+    is_chimera = hasattr(enemy, "chimera_tier1")
 
     # ---- Physical hit — Chimera uses its own ATK stat, slime uses its own ----
     if is_chimera:
-        roll = random.randint(slime.min_atk + b, slime.max_atk + b)  # 14-18 range
+        roll = random.randint(enemy.min_atk + b, enemy.max_atk + b)  # 14-18 range
     else:
-        roll = random.randint(slime.min_atk + b, slime.max_atk + b)
-    actual = hero.apply_defence(roll, attacker=slime)
-    hero.hp = max(0, hero.hp - actual)
+        roll = random.randint(enemy.min_atk + b, enemy.max_atk + b)
+    actual = warrior.apply_defence(roll, attacker=enemy)
+    warrior.hp = max(0, warrior.hp - actual)
 
     # ---- Apply poison — Chimera: 3-6/turn for 3 turns. Hardened: 3-4/turn for 4 turns. Slime: 1-2/turn for 2 turns ----
-    hero.poison_active = True
-    is_hardened = getattr(slime, "level", 1) >= 2
+    warrior.poison_active = True
+    is_hardened = getattr(enemy, "level", 1) >= 2
     if is_chimera:
-        hero.poison_amount = random.randint(3, 6)
-        hero.poison_turns  = 3
+        warrior.poison_amount = random.randint(3, 6)
+        warrior.poison_turns  = 3
     elif is_hardened:
-        hero.poison_amount = random.randint(3, 4)
-        hero.poison_turns  = 4
+        warrior.poison_amount = random.randint(3, 4)
+        warrior.poison_turns  = 4
     else:
-        hero.poison_amount = random.randint(1, 2)
-        hero.poison_turns  = 2
-    hero.poison_skip_first_tick = True
+        warrior.poison_amount = random.randint(1, 2)
+        warrior.poison_turns  = 2
+    warrior.poison_skip_first_tick = True
 
-    print(wrap(f"{slime.name} spits corrosive slime!"))
-    monster_math_breakdown(slime, hero, roll, actual, tag="Poison Spit")
-    print(wrap(f"🟢 You are poisoned! ({hero.poison_amount} dmg/turn for {hero.poison_turns} turns)"))
+    print(wrap(f"{enemy.name} spits corrosive slime!"))
+    monster_math_breakdown(enemy, warrior, roll, actual, tag="Poison Spit")
+    print(wrap(f"🟢 You are poisoned! ({warrior.poison_amount} dmg/turn for {warrior.poison_turns} turns)"))
 
-    show_health(hero)
+    show_health(warrior)
 
     return actual
 
-def red_slime_fire_spit(slime, hero):
+def red_slime_fire_spit(enemy, warrior):
     """
     Red Slime Fire Spit
     50% chance to trigger each turn.
     Costs 1 AP (only on success).
     Deals normal physical attack + TRUE fire damage.
     Applies 1 burn stack (max 2).
-    Burn ticks start on hero's next turn.
+    Burn ticks start on warrior's next turn.
     """
 
     # Not enough AP = can't fire spit
-    if slime.ap < 1:
+    if enemy.ap < 1:
         return None
-    b = lvl_bonus(slime)
+    b = lvl_bonus(enemy)
 
     
 
     # Successful Fire Spit consumes AP
-    slime.ap -= 1
+    enemy.ap -= 1
 
-    is_chimera = hasattr(slime, "chimera_tier1")
+    is_chimera = hasattr(enemy, "chimera_tier1")
 
-    print(f"🔥 {slime.name} spits burning slime at you!")
+    print(f"🔥 {enemy.name} spits burning slime at you!")
 
     # --------------------------------
     # 1) PHYSICAL IMPACT (defense applies)
     # --------------------------------
-    normal_roll = random.randint(slime.min_atk, slime.max_atk)
-    normal_actual = hero.apply_defence(normal_roll, attacker=slime)
-    hero.hp = max(0, hero.hp - normal_actual)
+    normal_roll = random.randint(enemy.min_atk, enemy.max_atk)
+    normal_actual = warrior.apply_defence(normal_roll, attacker=enemy)
+    warrior.hp = max(0, warrior.hp - normal_actual)
 
     # --------------------------------
     # 2) FIRE DAMAGE (TRUE damage, ignores defence)
@@ -249,13 +253,16 @@ def red_slime_fire_spit(slime, hero):
     else:
         fire_damage = random.randint(2 + b, 3 + b)
     # Elemental resistance reduces fire damage
-    mr = int(getattr(hero, "magic_resistance", 0) or 0)
+    mr = int(getattr(warrior, "magic_resistance", 0) or 0)
     if mr > 0:
+        absorbed = min(mr, fire_damage)
         fire_damage = max(0, fire_damage - mr)
-    hero.hp = max(0, hero.hp - fire_damage)
+        if absorbed > 0:
+            print(f"   🔮 Elemental Resistance absorbed {absorbed} fire damage!")
+    warrior.hp = max(0, warrior.hp - fire_damage)
 
     monster_math_breakdown(
-        slime, hero,
+        enemy, warrior,
         normal_roll, normal_actual,
         extra_parts=[("Fire", fire_damage)],
         tag="Fire Spit"
@@ -267,27 +274,183 @@ def red_slime_fire_spit(slime, hero):
     # 3) APPLY BURN STACK (DoT) — per-stack timers
     #    Chimera: 3 turns. Slime: 2 turns.
     # --------------------------------
-    if not hasattr(hero, "burns"):
-        hero.burns = []
+    if not hasattr(warrior, "burns"):
+        warrior.burns = []
 
     burn_turns = 3 if is_chimera else 2
-    if len(hero.burns) < 2:
-        hero.burns.append({"turns_left": burn_turns, "skip": True, "bonus": b})
+    if len(warrior.burns) < 2:
+        warrior.burns.append({"turns_left": burn_turns, "skip": True, "bonus": b})
     else:
         weakest_idx = min(
-            range(len(hero.burns)),
-            key=lambda i: hero.burns[i]["turns_left"]
+            range(len(warrior.burns)),
+            key=lambda i: warrior.burns[i]["turns_left"]
         )
-        hero.burns[weakest_idx] = {"turns_left": burn_turns, "skip": True, "bonus": b}
+        warrior.burns[weakest_idx] = {"turns_left": burn_turns, "skip": True, "bonus": b}
 
-    hero.fire_stacks = len(hero.burns)
-    stack_text = "stack" if hero.fire_stacks == 1 else "stacks"
-    print(f"🔥 Burning slime clings to your skin! ({hero.fire_stacks} burn {stack_text})")
+    warrior.fire_stacks = len(warrior.burns)
+    stack_text = "stack" if warrior.fire_stacks == 1 else "stacks"
+    print(f"🔥 Burning slime clings to your skin! ({warrior.fire_stacks} burn {stack_text})")
 
-    show_health(hero)
+    show_health(warrior)
 
     # Return total immediate damage
     return normal_actual + fire_damage
+
+def arcane_shot(enemy, warrior):
+    """
+    Hobgoblin Arcane Archer Apprentice — Arcane Shot
+    Alpha_regular: guaranteed elemental first turn, 50% after.
+    Costs 1 AP per use.
+
+    Fires a physical arrow + optional elemental infusion.
+    When elemental: applies a DECAYING DoT.
+      DoT = ceil(physical_dealt / 2)
+      Duration = DoT value in turns
+      Each tick halves the previous (min 1)
+      Example: 8 dmg arrow → 4/2/1/1 over 4 turns = 8 extra
+    Ice element also applies a 1-turn slow (lose initiative or skip turn).
+    Magic resistance reduces each DoT tick.
+    """
+    if enemy.ap <= 0:
+        return None
+    enemy.ap -= 1
+    b = lvl_bonus(enemy)
+
+    # ── Physical arrow (defence applies) ──
+    normal_roll = random.randint(enemy.min_atk + b, enemy.max_atk + b)
+    normal_actual = warrior.apply_defence(normal_roll, attacker=enemy)
+    warrior.hp = max(0, warrior.hp - normal_actual)
+
+    # ── Elemental infusion check ──
+    # Alpha_regular: guaranteed on first turn, 50% after
+    element = None
+    if getattr(enemy, "rounds_in_combat", 0) <= 1:
+        element = random.choice(ELEMENTAL_TYPES)
+    elif random.random() < 0.5:
+        element = random.choice(ELEMENTAL_TYPES)
+
+    if element is None:
+        # Plain arrow — no magic
+        monster_math_breakdown(enemy, warrior, normal_roll, normal_actual,
+                               tag="Arrow")
+        print(wrap(f"🏹 {enemy.display_name} fires a mundane arrow."))
+        show_health(warrior)
+        return normal_actual
+
+    # ── Element flavour ──
+    ARCANE_FLAVOUR = {
+        "fire":   ("🔥", "blazing",    "The arrowhead erupts in flame on impact!"),
+        "poison": ("🟢", "venomous",   "The arrowhead oozes with toxic venom!"),
+        "acid":   ("🧪", "corrosive",  "The arrowhead sizzles with acid!"),
+        "ice":    ("❄️",  "freezing",   "The arrowhead radiates bone-chilling cold!"),
+    }
+    icon, adj, flavour = ARCANE_FLAVOUR.get(element, ("✨", "arcane", "The arrow pulses with energy!"))
+
+    print(f"\n✨ {enemy.display_name} fires a glowing {adj} arrow!")
+    print(f"💫 The arrow pulses with arcane energy, seeking your life force!")
+    print(f"{icon} {flavour}")
+
+    # ── Decaying DoT setup ──
+    dot_initial = max(1, math.ceil(normal_actual / 2))
+    dot_duration = dot_initial  # lasts as many turns as the initial tick value
+
+    if not hasattr(warrior, "arcane_dots"):
+        warrior.arcane_dots = []
+
+    warrior.arcane_dots.append({
+        "element": element,
+        "current_dmg": dot_initial,
+        "turns_left": dot_duration,
+        "skip": True,  # skip first tick (applied same turn as hit)
+    })
+
+    # ── Ice slow (1-turn) ──
+    if element == "ice":
+        if not (getattr(warrior, "turn_stop", 0) > 0
+                or getattr(warrior, "turn_stop_chain_guard", False)
+                or getattr(warrior, "post_paralyze_guard", False)):
+            apply_turn_stop(warrior, turns=1, reason="Frozen")
+            print(wrap(f"❄️ The freezing cold seizes your muscles — SLOWED for 1 turn!"))
+        else:
+            print(wrap(f"❄️ The cold bites but you resist the freeze!"))
+
+    # ── Math breakdown ──
+    monster_math_breakdown(
+        enemy, warrior, normal_roll, normal_actual,
+        extra_parts=[(f"{element.title()} DoT", f"{dot_initial}")],
+        tag="Arcane Shot"
+    )
+
+    print(wrap(
+        f"🏹 Arcane {element.title()} Arrow! [{normal_actual} physical + "
+        f"{dot_initial} {element} DoT decaying over {dot_duration} turns]"
+    ))
+
+    show_health(warrior)
+    return normal_actual
+
+def _tick_arcane_dot(warrior):
+    """
+    Tick handler for Arcane Shot's decaying DoT. Called each warrior turn.
+    Each tick: apply current_dmg (reduced by magic_resistance), then halve
+    current_dmg for next tick (min 1), decrement turns_left. Remove at 0.
+    """
+    dots = getattr(warrior, "arcane_dots", [])
+    if not dots:
+        return
+
+    ARCANE_DOT_ICONS = {
+        "fire": "🔥", "poison": "🟢", "acid": "🧪", "ice": "❄️",
+    }
+
+    expired = []
+    for i, dot in enumerate(dots):
+        # Skip first tick (applied same turn as the hit)
+        if dot.get("skip"):
+            dot["skip"] = False
+            continue
+
+        element = dot["element"]
+        tick_dmg = dot["current_dmg"]
+
+        # Magic resistance reduces elemental DoT ticks
+        mr = int(getattr(warrior, "magic_resistance", 0) or 0)
+        absorbed_dot = 0
+        if mr > 0:
+            original_tick = tick_dmg
+            tick_dmg = max(1, tick_dmg - mr)
+            absorbed_dot = original_tick - tick_dmg
+
+        warrior.hp = max(0, warrior.hp - tick_dmg)
+        icon = ARCANE_DOT_ICONS.get(element, "✨")
+        turns_left = dot["turns_left"] - 1
+        print(wrap(
+            f"{icon} Arcane {element} burns! [-{tick_dmg} HP] "
+            f"({turns_left} turn{'s' if turns_left != 1 else ''} remaining)"
+        ))
+        if absorbed_dot > 0:
+            print(f"      🔮 Elemental Resistance absorbed {absorbed_dot} damage!")
+
+        # Decay: halve for next tick, min 1
+        dot["current_dmg"] = max(1, dot["current_dmg"] // 2)
+        dot["turns_left"] -= 1
+
+        if dot["turns_left"] <= 0:
+            expired.append(i)
+
+    # Remove expired dots (reverse order so indices stay valid)
+    for i in reversed(expired):
+        removed = dots.pop(i)
+        icon = ARCANE_DOT_ICONS.get(removed["element"], "✨")
+        print(wrap(f"{icon} The arcane {removed['element']} fades from your body."))
+
+    if expired:
+        show_health(warrior)
+
+def _clear_arcane_dot(warrior):
+    """Clears all arcane DoT stacks after combat ends."""
+    if hasattr(warrior, "arcane_dots"):
+        warrior.arcane_dots = []
 
 def goblin_cheap_shot(enemy, warrior):
     """Goblin special move: 3-stage blind (Miss -> 50% -> 75%)
@@ -398,13 +561,13 @@ def imp_sneak_attack(enemy, warrior):
 
     return damage
 
-def rot_thrust(enemy, target):
+def rot_thrust(enemy, warrior):
     """Brittle Skeleton / Chimera borrowed move.
-    Deals precise damage and applies Rot — temporarily draining the target's max HP.
+    Deals precise damage and applies Rot — temporarily draining the warrior's max HP.
 
     Skeleton version:
       - 50% chance to apply rot on use (only fires when skeleton uses special)
-      - Rot: -20% of target's current max HP per proc, capped at 50% of original max HP
+      - Rot: -20% of warrior's current max HP per proc, capped at 50% of original max HP
       - Stronger skeletons (higher rarity/HP tier) get 2-3 uses of special
       - Bypasses defence (precision strike)
 
@@ -422,7 +585,7 @@ def rot_thrust(enemy, target):
 
     # Raw damage before defence — tripled if Chimera is the attacker
     raw = chimera_triple(enemy, 6 + b)
-    if target.defence == 0:
+    if warrior.defence == 0:
         raw += chimera_triple(enemy, 1 + b)
 
     if is_chimera:
@@ -434,13 +597,13 @@ def rot_thrust(enemy, target):
 
     # Damage — Chimera applies defence, Skeleton bypasses it
     if is_chimera:
-        damage = target.apply_defence(raw, attacker=enemy)
+        damage = warrior.apply_defence(raw, attacker=enemy)
     else:
         damage = raw
 
-    target.hp = max(0, target.hp - damage)
+    warrior.hp = max(0, warrior.hp - damage)
     print(f"You take {damage} damage!")
-    show_health(target)
+    show_health(warrior)
 
     # --- Rot application ---
     rot_chance = 0.75 if is_chimera else 0.50
@@ -449,27 +612,27 @@ def rot_thrust(enemy, target):
     import random as _r
     if _r.random() < rot_chance:
         # Snapshot original max HP on first rot application
-        if not getattr(target, "rot_base_max_hp", 0):
-            target.rot_base_max_hp = target.max_hp
-        if not getattr(target, "rot_max_hp_loss", 0):
-            target.rot_max_hp_loss = 0
+        if not getattr(warrior, "rot_base_max_hp", 0):
+            warrior.rot_base_max_hp = warrior.max_hp
+        if not getattr(warrior, "rot_max_hp_loss", 0):
+            warrior.rot_max_hp_loss = 0
 
-        cap       = max(1, int(target.rot_base_max_hp * hp_cap_pct))
-        already   = target.rot_max_hp_loss
+        cap       = max(1, int(warrior.rot_base_max_hp * hp_cap_pct))
+        already   = warrior.rot_max_hp_loss
         space     = cap - already
 
         if space > 0:
-            drain = min(int(target.max_hp * 0.20), space)
+            drain = min(int(warrior.max_hp * 0.20), space)
             drain = max(1, drain)
-            target.max_hp          = max(1, target.max_hp - drain)
-            target.hp              = min(target.hp, target.max_hp)
-            target.max_overheal    = int(target.max_hp * 1.10)
-            target.rot_max_hp_loss += drain
+            warrior.max_hp          = max(1, warrior.max_hp - drain)
+            warrior.hp              = min(warrior.hp, warrior.max_hp)
+            warrior.max_overheal    = int(warrior.max_hp * 1.10)
+            warrior.rot_max_hp_loss += drain
             pct_label = "60%" if is_chimera else "50%"
             print(wrap(
                 f"🟫 The corroded blade festers in the wound! "
                 f"Your Max HP is reduced by {drain}! "
-                f"(Rot: -{target.rot_max_hp_loss} total, cap {pct_label} of base)"
+                f"(Rot: -{warrior.rot_max_hp_loss} total, cap {pct_label} of base)"
             ))
             print(wrap("   Rot clears on rest. Rank 4+ First Aid cures it."))
         else:
@@ -573,7 +736,7 @@ def devouring_bite(enemy, warrior):
 # After fight: all stat losses are added back. Max AP/HP caps restore but
 # current AP/HP do NOT heal — same pattern as rot.
 
-def plague_bite(enemy, hero):
+def plague_bite(enemy, warrior):
     """
     Giant Diseased Rat special — Plague Bite.
     Applies escalating disease stacks. Each stack ticks for 2 turns.
@@ -587,29 +750,29 @@ def plague_bite(enemy, hero):
 
     # --- Physical hit (defence applies) ---
     roll = random.randint(enemy.min_atk + b, enemy.max_atk + b)
-    actual = hero.apply_defence(roll, attacker=enemy)
-    hero.hp = max(0, hero.hp - actual)
+    actual = warrior.apply_defence(roll, attacker=enemy)
+    warrior.hp = max(0, warrior.hp - actual)
 
     print(wrap(f"🐀 {enemy.display_name} lunges and sinks its diseased fangs into you!"))
-    monster_math_breakdown(enemy, hero, roll, actual, tag="Plague Bite")
+    monster_math_breakdown(enemy, warrior, roll, actual, tag="Plague Bite")
 
     # --- Initialize disease tracking on first hit ---
-    if not hasattr(hero, "disease_stacks"):
-        hero.disease_stacks = 0
-        hero.disease_atk_loss = 0
-        hero.disease_def_loss = 0
-        hero.disease_max_ap_loss = 0
-        hero.disease_max_hp_loss = 0
-        hero.disease_adrenaline_suppressed = False
-        hero.disease_berserk_blocked = False
+    if not hasattr(warrior, "disease_stacks"):
+        warrior.disease_stacks = 0
+        warrior.disease_atk_loss = 0
+        warrior.disease_def_loss = 0
+        warrior.disease_max_ap_loss = 0
+        warrior.disease_max_hp_loss = 0
+        warrior.disease_adrenaline_suppressed = False
+        warrior.disease_berserk_blocked = False
 
     # --- Apply new disease stack ---
-    hero.disease_stacks += 1
-    hero.disease_ticks_left = 2          # each stack lasts 2 ticks
-    hero.disease_tick_phase = 0          # 0 = first tick hasn't fired
-    hero.disease_skip_first_tick = True  # don't tick same turn it lands
+    warrior.disease_stacks += 1
+    warrior.disease_ticks_left = 2          # each stack lasts 2 ticks
+    warrior.disease_tick_phase = 0          # 0 = first tick hasn't fired
+    warrior.disease_skip_first_tick = True  # don't tick same turn it lands
 
-    stack = hero.disease_stacks
+    stack = warrior.disease_stacks
 
     if stack == 1:
         print(wrap("🦠 A foul infection spreads through your veins!"))
@@ -621,11 +784,11 @@ def plague_bite(enemy, hero):
         print(wrap("🦠🦠🦠 The plague overwhelms your survival instincts!"))
         print(wrap("🦠 Disease (Stack 3): Adrenaline and Berserk suppressed for 2 turns."))
 
-    show_health(hero)
+    show_health(warrior)
     return actual
 
 
-def tick_disease(hero, is_player=True):
+def tick_disease(warrior, is_player=True):
     """
     Process one disease tick. Called from collect_dot_ticks each turn.
     Returns (damage:int, parts:list) — caller subtracts HP.
@@ -637,15 +800,15 @@ def tick_disease(hero, is_player=True):
     parts = []
     total = 0
 
-    if not getattr(hero, "disease_stacks", 0):
+    if not getattr(warrior, "disease_stacks", 0):
         return 0, []
 
-    if getattr(hero, "disease_skip_first_tick", False):
-        hero.disease_skip_first_tick = False
+    if getattr(warrior, "disease_skip_first_tick", False):
+        warrior.disease_skip_first_tick = False
         return 0, []
 
-    stack = hero.disease_stacks
-    phase = getattr(hero, "disease_tick_phase", 0)
+    stack = warrior.disease_stacks
+    phase = getattr(warrior, "disease_tick_phase", 0)
 
     # --- Disease damage (2-3 per tick, all stacks) ---
     dmg = random.randint(2, 3)
@@ -656,53 +819,53 @@ def tick_disease(hero, is_player=True):
     if stack == 1:
         if phase == 0:
             # Tick 1: -1 ATK (delta tracked)
-            hero.min_atk = max(1, hero.min_atk - 1)
-            hero.max_atk = max(hero.min_atk, hero.max_atk - 1)
-            hero.disease_atk_loss += 1
+            warrior.min_atk = max(1, warrior.min_atk - 1)
+            warrior.max_atk = max(warrior.min_atk, warrior.max_atk - 1)
+            warrior.disease_atk_loss += 1
             print(wrap("🦠 The disease weakens your arms. (-1 ATK)"))
         elif phase == 1:
             # Tick 2: -1 DEF (delta tracked)
-            hero.defence = max(0, hero.defence - 1)
-            hero.disease_def_loss += 1
+            warrior.defence = max(0, warrior.defence - 1)
+            warrior.disease_def_loss += 1
             print(wrap("🦠 The infection spreads to your joints. (-1 DEF)"))
 
     elif stack == 2:
         if phase == 0:
             # Tick 1: -1 max AP (delta tracked, current AP capped)
-            hero.max_ap = max(1, hero.max_ap - 1)
-            hero.ap = min(hero.ap, hero.max_ap)
-            hero.disease_max_ap_loss += 1
+            warrior.max_ap = max(1, warrior.max_ap - 1)
+            warrior.ap = min(warrior.ap, warrior.max_ap)
+            warrior.disease_max_ap_loss += 1
             print(wrap("🦠🦠 Your stamina falters. (-1 Max AP)"))
         elif phase == 1:
             # Tick 2: -5 max HP (delta tracked, current HP capped)
-            hero.max_hp = max(1, hero.max_hp - 5)
-            hero.hp = min(hero.hp, hero.max_hp)
-            hero.max_overheal = int(hero.max_hp * 1.10)
-            hero.disease_max_hp_loss += 5
+            warrior.max_hp = max(1, warrior.max_hp - 5)
+            warrior.hp = min(warrior.hp, warrior.max_hp)
+            warrior.max_overheal = int(warrior.max_hp * 1.10)
+            warrior.disease_max_hp_loss += 5
             print(wrap("🦠🦠 The plague ravages your body. (-5 Max HP)"))
 
     elif stack >= 3:
         if phase == 0:
             # Tick 1: suppress adrenaline
-            hero.disease_adrenaline_suppressed = True
+            warrior.disease_adrenaline_suppressed = True
             print(wrap("🦠🦠🦠 The disease dulls your survival instincts. (Adrenaline suppressed)"))
         elif phase == 1:
             # Tick 2: block berserk
-            hero.disease_berserk_blocked = True
+            warrior.disease_berserk_blocked = True
             print(wrap("🦠🦠🦠 Your body can't summon its final reserves. (Berserk blocked)"))
 
     # --- Advance tick phase ---
-    hero.disease_tick_phase = phase + 1
-    hero.disease_ticks_left -= 1
+    warrior.disease_tick_phase = phase + 1
+    warrior.disease_ticks_left -= 1
 
-    if hero.disease_ticks_left <= 0:
+    if warrior.disease_ticks_left <= 0:
         if is_player:
             print(wrap(f"💨 Disease stack {stack} fades... but the damage lingers."))
 
     return total, parts
 
 
-def clear_disease(hero, restore_stats=True):
+def clear_disease(warrior, restore_stats=True):
     """
     Clear all disease effects. Called from reset_between_rounds.
 
@@ -714,52 +877,52 @@ def clear_disease(hero, restore_stats=True):
     Max AP and Max HP caps are restored, but current AP/HP stay
     where they are — normal rest healing applies afterward.
     """
-    if not getattr(hero, "disease_stacks", 0):
+    if not getattr(warrior, "disease_stacks", 0):
         return
 
     restored = []
 
     # --- Restore ATK (add back the loss) ---
-    atk_loss = getattr(hero, "disease_atk_loss", 0)
+    atk_loss = getattr(warrior, "disease_atk_loss", 0)
     if atk_loss > 0:
-        hero.min_atk += atk_loss
-        hero.max_atk += atk_loss
+        warrior.min_atk += atk_loss
+        warrior.max_atk += atk_loss
         restored.append(f"+{atk_loss} ATK")
 
     # --- Restore DEF (add back the loss) ---
-    def_loss = getattr(hero, "disease_def_loss", 0)
+    def_loss = getattr(warrior, "disease_def_loss", 0)
     if def_loss > 0:
-        hero.defence += def_loss
+        warrior.defence += def_loss
         restored.append(f"+{def_loss} DEF")
 
     # --- Restore max AP (cap goes back up, current AP stays) ---
-    ap_loss = getattr(hero, "disease_max_ap_loss", 0)
+    ap_loss = getattr(warrior, "disease_max_ap_loss", 0)
     if ap_loss > 0:
-        hero.max_ap += ap_loss
+        warrior.max_ap += ap_loss
         # Current AP does NOT heal — just the cap
         restored.append(f"+{ap_loss} Max AP")
 
     # --- Restore max HP (cap goes back up, current HP stays) ---
-    hp_loss = getattr(hero, "disease_max_hp_loss", 0)
+    hp_loss = getattr(warrior, "disease_max_hp_loss", 0)
     if hp_loss > 0:
-        hero.max_hp += hp_loss
-        hero.max_overheal = int(hero.max_hp * 1.10)
+        warrior.max_hp += hp_loss
+        warrior.max_overheal = int(warrior.max_hp * 1.10)
         # Current HP does NOT heal — same as rot
         restored.append(f"+{hp_loss} Max HP")
 
     # --- Clear adrenaline/berserk suppression ---
-    hero.disease_adrenaline_suppressed = False
-    hero.disease_berserk_blocked = False
+    warrior.disease_adrenaline_suppressed = False
+    warrior.disease_berserk_blocked = False
 
     # --- Reset all disease tracking ---
-    hero.disease_stacks = 0
-    hero.disease_ticks_left = 0
-    hero.disease_tick_phase = 0
-    hero.disease_skip_first_tick = False
-    hero.disease_atk_loss = 0
-    hero.disease_def_loss = 0
-    hero.disease_max_ap_loss = 0
-    hero.disease_max_hp_loss = 0
+    warrior.disease_stacks = 0
+    warrior.disease_ticks_left = 0
+    warrior.disease_tick_phase = 0
+    warrior.disease_skip_first_tick = False
+    warrior.disease_atk_loss = 0
+    warrior.disease_def_loss = 0
+    warrior.disease_max_ap_loss = 0
+    warrior.disease_max_hp_loss = 0
 
     if restored:
         print(wrap(f"🦠💨 The disease clears — stats restored: {', '.join(restored)}."))
@@ -814,49 +977,82 @@ def ghost_life_leech(enemy, warrior):
     # Total damage to the hero this turn
     return physical + actual_drain
 
-def blinding_charge(self, hero):
-    if self.ap <= 0:
+def blinding_charge(enemy, warrior):
+    """
+    Wolf Pup Rider combo attack (v0.08 rework):
+
+    Hit 1 — Wolf Bite:
+      Normal ATK roll (min_atk to max_atk), defence applies.
+      Heals wolf for half the RAW roll (before defence).
+
+    Hit 2 — Goblin Strike:
+      Half the bite's raw roll as damage, defence applies (min 1).
+      Blinds player for 1 turn (lose their turn).
+
+    Chimera version: uses max_atk + level bonus for the bite,
+      goblin strike still halves it, blind lasts 1 turn + 1 weakened.
+    """
+    if enemy.ap <= 0:
         return None
 
-    is_chimera = hasattr(self, "chimera_tier1")
+    is_chimera = hasattr(enemy, "chimera_tier1")
 
-    self.ap -= 1
-    b = lvl_bonus(self)
+    enemy.ap -= 1
+    b = lvl_bonus(enemy)
 
-    print(f"\n👺 {self.display_name} blinds you and charges!")
-
-    # Chimera: max atk through defence. Original: flat 4-8 no defence check
+    # ── Hit 1: Wolf Bite ──
     if is_chimera:
-        raw = self.max_atk + b
-        damage = hero.apply_defence(raw, attacker=self)
+        bite_roll = enemy.max_atk + b
     else:
-        damage = random.randint(4, 8)
-    hero.hp = max(0, hero.hp - damage)
+        bite_roll = random.randint(enemy.min_atk, enemy.max_atk)
+
+    print(wrap(
+        f"\n🐺 {enemy.display_name}'s wolf lunges and sinks its teeth into you!"
+    ))
+
+    bite_dealt = monster_deal_damage(enemy, warrior, bite_roll, tag="Wolf Bite")
+
+    # Heal wolf for half the RAW roll (before defence)
+    heal_amount = max(1, bite_roll // 2)
+    old_hp = enemy.hp
+    enemy.hp = min(enemy.max_hp, enemy.hp + heal_amount)
+    actual_heal = enemy.hp - old_hp
+    if actual_heal > 0:
+        print(wrap(
+            f"💚 The wolf drains your vitality! "
+            f"{enemy.display_name} heals for {actual_heal} HP!"
+        ))
+
+    # ── Hit 2: Goblin Strike ──
+    goblin_roll = max(1, bite_roll // 2)
+
+    print(wrap(
+        f"\n👺 The goblin rider swings from the saddle with a vicious strike!"
+    ))
+
+    goblin_dealt = monster_deal_damage(enemy, warrior, goblin_roll,
+                                       tag="Goblin Strike")
 
     # Blind application
-    if getattr(hero, "blind_turns", 0) > 0:
-        print(wrap("👁️‍🗨️ You're already blinded — the charge just hits HARD!"))
+    if getattr(warrior, "blind_turns", 0) > 0:
+        print(wrap("👁️‍🗨️ You're already blinded — the strike just hits HARD!"))
     else:
         if is_chimera:
-            # v0.7.16: was 2 full missed turns — reduced to 1 hard skip,
-            # then a weakened (half-damage) follow-up turn instead of a
-            # second full lockout. See paralyzing_shot's dispatcher call
-            # for the matching change and the reasoning.
-            hero.blind_turns = 1
-            hero.blind_long  = True
-            apply_turn_stop(hero, turns=1, reason="Blinded")
-            hero.chimera_weakened_turns = 1
-            print("😵 You are BLINDED! You will miss your next turn!")
+            warrior.blind_turns = 1
+            warrior.blind_long  = True
+            apply_turn_stop(warrior, turns=1, reason="Blinded")
+            warrior.chimera_weakened_turns = 1
+            print(wrap("😵 You are BLINDED! You will miss your next turn!"))
         else:
-            hero.blind_turns = 1
-            hero.blind_long = False
-            apply_turn_stop(hero, turns=1, reason="Blinded")
+            warrior.blind_turns = 1
+            warrior.blind_long = False
+            apply_turn_stop(warrior, turns=1, reason="Blinded")
+            print(wrap("😵 The goblin's strike blinds you! You lose your next turn!"))
 
-    print(f"💥 You take {damage} damage!")
-    show_health(hero)
-    return damage
+    show_health(warrior)
+    return bite_dealt + goblin_dealt
 
-def impact_bite(enemy, hero):
+def impact_bite(enemy, warrior):
     if enemy.ap <= 0:
         return None
 
@@ -869,16 +1065,16 @@ def impact_bite(enemy, hero):
     if is_chimera:
         # Chimera: base ATK through defence + doubled impact roll as true damage
         base_roll   = random.randint(enemy.min_atk + b, enemy.max_atk + b)
-        base_actual = hero.apply_defence(base_roll, attacker=enemy)
-        hero.hp     = max(0, hero.hp - base_actual)
+        base_actual = warrior.apply_defence(base_roll, attacker=enemy)
+        warrior.hp     = max(0, warrior.hp - base_actual)
 
         impact_roll = random.randint(2 + b, 4 + b) * 2   # 4-8 true damage
-        hero.hp     = max(0, hero.hp - impact_roll)
+        warrior.hp     = max(0, warrior.hp - impact_roll)
 
         total = base_actual + impact_roll
         print(f"💥 Chimera Combo! Base ({base_actual}) + Impact ({impact_roll})")
         print(f"You take {total} total damage!")
-        show_health(hero)
+        show_health(warrior)
         return total
 
     else:
@@ -887,12 +1083,12 @@ def impact_bite(enemy, hero):
         bite_roll   = random.randint(2 + b, 4 + b)
         total_power = impact_roll + bite_roll
 
-        actual_damage = hero.apply_defence(total_power, attacker=enemy)
-        hero.hp = max(0, hero.hp - actual_damage)
+        actual_damage = warrior.apply_defence(total_power, attacker=enemy)
+        warrior.hp = max(0, warrior.hp - actual_damage)
 
         print(f"💥 Combo Hit! Impact ({impact_roll}) + Bite ({bite_roll})")
         print(f"🛡️ Your defence mitigated the force, but you still take {actual_damage} damage!")
-        show_health(hero)
+        show_health(warrior)
         return actual_damage
 
 def fallen_warp_should_trigger(enemy, warrior):
@@ -900,9 +1096,10 @@ def fallen_warp_should_trigger(enemy, warrior):
     Desperation-aware trigger check for Defence Warp.
     Replaces the flat 33% from monster_ai_check for the Fallen Warrior.
 
-    HP thresholds:
-      76-100% ->  10% chance  (early fight, probing)
-      51-75%  ->  25% chance  (getting serious)
+    v0.08: Guaranteed warp on turn 1 — sets the tone immediately.
+    After that, HP-threshold scaling:
+      76-100% ->  25% chance  (keeping pressure)
+      51-75%  ->  33% chance  (getting serious)
       26-50%  ->  50% chance  (dangerous territory)
        0-25%  ->  75% chance  (desperation)
 
@@ -914,12 +1111,16 @@ def fallen_warp_should_trigger(enemy, warrior):
     if enemy.ap <= 0:
         return False
 
+    # v0.08: Guaranteed Defence Warp on the very first turn
+    if getattr(enemy, "rounds_in_combat", 0) <= 1:
+        return True
+
     hp_pct = enemy.hp / enemy.max_hp if enemy.max_hp > 0 else 0
 
     if hp_pct > 0.75:
-        tier, chance = 0, 0.10
+        tier, chance = 0, 0.25
     elif hp_pct > 0.50:
-        tier, chance = 1, 0.25
+        tier, chance = 1, 0.33
     elif hp_pct > 0.25:
         tier, chance = 2, 0.50
     else:
@@ -1091,11 +1292,16 @@ def hydra_hatchling_acid_spit(enemy, warrior):
         # Edge case: no defence left → +2 immediate damage (elemental)
         acid_bonus = 2
         mr = int(getattr(warrior, "magic_resistance", 0) or 0)
+        absorbed_acid = 0
         if mr > 0:
+            original_acid = acid_bonus
             acid_bonus = max(0, acid_bonus - mr)
+            absorbed_acid = original_acid - acid_bonus
         if acid_bonus > 0:
             warrior.hp = max(0, warrior.hp - acid_bonus)
             print(f"🧪 With no defenses left, the acid bites deep! (+{acid_bonus})")
+            if absorbed_acid > 0:
+                print(f"   🔮 Elemental Resistance absorbed {absorbed_acid} acid damage!")
         else:
             print("🧪 Your elemental resistance neutralizes the acid's bite!")
         show_health(warrior)
@@ -1174,7 +1380,7 @@ def savage_slash(enemy, warrior):
 # FLAYED ONE SPECIAL MOVE
 # =============================
 
-def psychic_shred(enemy, warrior):
+def psychic_shred(enemy, warrior, followup_basic_dmg=None):
     """
     Flayed One special: Psychic Shred
     33% trigger chance (handled by monster_ai_check).
@@ -1183,6 +1389,10 @@ def psychic_shred(enemy, warrior):
     Flayed One version: damage-only hit. Stat drain is handled
     exclusively by the charge system (_flayed_charge_tick).
     No ATK/DEF debuff applied here.
+
+    followup_basic_dmg: when set (int), this is a follow-up after a basic
+    attack in the same turn. Damage is halved to prevent excessive burst
+    from a non-boss enemy. Same pattern as Drowned One (v0.8.13).
 
     Chimera version: still applies double % ATK+DEF debuff (no stacking).
     Hard cap: 90% reduction on both stats.
@@ -1202,9 +1412,15 @@ def psychic_shred(enemy, warrior):
 
     is_chimera = hasattr(enemy, "chimera_tier1")
 
-    # --- Physical hit (defence applies) ---
-    roll  = random.randint(enemy.min_atk, enemy.max_atk)
-    dealt = monster_deal_damage(enemy, warrior, roll, tag="Psychic Shred")
+    # --- Psychic hit (bypasses defence — true damage) ---
+    # v0.08: psychic shred is a mental attack; armour can't block it.
+    # v0.8.13: when following a basic attack, deal half damage instead
+    if followup_basic_dmg is not None:
+        roll = max(1, followup_basic_dmg // 2)
+    else:
+        roll  = random.randint(enemy.min_atk, enemy.max_atk)
+    dealt = monster_deal_damage(enemy, warrior, roll, tag="Psychic Shred",
+                                bypass_defence=True)
 
     print(wrap(
         f"\n🧠 {enemy.display_name} tears at your mind — your body feels like it's "
@@ -1360,16 +1576,16 @@ def _clear_psychic_debuff(warrior):
     warrior.psychic_applied_max_atk_loss = 0
     warrior.psychic_applied_def_loss     = 0
 
-def trigger_pressure_feedback(hero, enemy):
+def trigger_pressure_feedback(warrior, enemy):
     """
     Called after any AP move fires while Psychic Drown is active.
-    If hero has a Pressure Stone accessory equipped, enemy recovers 1 AP.
+    If warrior has a Pressure Stone accessory equipped, enemy recovers 1 AP.
     TODO: wire Pressure Stone accessory stats when item is built.
     For now this is a stub hook so the plumbing is visible during testing.
     """
-    if getattr(hero, "drown_stacks", 0) <= 0:
+    if getattr(warrior, "drown_stacks", 0) <= 0:
         return
-    acc = hero.equipment.get("accessory") if hasattr(hero, "equipment") else None
+    acc = warrior.equipment.get("accessory") if hasattr(warrior, "equipment") else None
     if acc and getattr(acc, "pressure_feedback", False):
         recovered = min(1, enemy.max_ap - enemy.ap)
         if recovered > 0:
@@ -1415,7 +1631,7 @@ def check_drown_punishment(warrior):
 # DROWNED ONE SPECIAL MOVE
 # =============================
 
-def psychic_drown(enemy, warrior):
+def psychic_drown(enemy, warrior, followup_basic_dmg=None):
     """
     Drowned One special: Psychic Drown
     33% trigger chance (handled by monster_ai_check).
@@ -1431,6 +1647,11 @@ def psychic_drown(enemy, warrior):
     Does not multiply with additional stacks — one boost for the duration.
     Defence applies normally so armour absorbs the boosted hits.
     Boost is reversed when drown expires or between rounds.
+
+    followup_basic_dmg: when set (int), this is a follow-up after a basic
+      attack that already dealt damage this turn.  Psychic Drown deals half
+      that basic-attack damage (min 1) instead of rolling its own hit —
+      keeps the double-hit threatening but not overwhelming.
 
     Does NOT interact with First Aid ranks 1-5.
     TODO: Triage (First Aid Rank 6+) will cleanse psychic debuffs.
@@ -1456,9 +1677,17 @@ def psychic_drown(enemy, warrior):
         duration = 4 if is_hardened else 3
     if is_chimera:
         duration += 1
-    # --- Physical hit (defence applies) ---
-    roll  = random.randint(enemy.min_atk, enemy.max_atk)
-    dealt = monster_deal_damage(enemy, warrior, roll, tag="Psychic Drown")
+    # --- Psychic hit (bypasses defence — true damage) ---
+    # v0.08: psychic drown is a mental attack; armour can't block it.
+    # v0.8.13: when fired as a follow-up to a basic attack in the same
+    # turn, deal half the basic attack's actual damage (min 1) instead of
+    # a full independent roll.  Solo specials still roll normally.
+    if followup_basic_dmg is not None:
+        roll = max(1, followup_basic_dmg // 2)
+    else:
+        roll  = random.randint(enemy.min_atk, enemy.max_atk)
+    dealt = monster_deal_damage(enemy, warrior, roll, tag="Psychic Drown",
+                                bypass_defence=True)
 
     print(wrap(
         f"\n\U0001f4a7 {enemy.display_name} reaches into your mind \u2014 your lungs fill with "
@@ -1641,6 +1870,22 @@ class Young_Goblin(Monster):
 
         self.special_move = goblin_cheap_shot
         self.used_cheap_shot = False
+        
+class Hobgoblin_Arcane_Archer_Apprentice(Monster):
+    def __init__(self):
+        super().__init__(
+            name="Hobgoblin Arcane Archer Apprentice",
+            hp=23,
+            min_atk=3,
+            max_atk=7,
+            gold=0,
+            xp=23,
+            essence=["hobgoblin arcane archer apprentice essence"],
+            defence=2,
+            ap=3
+        )
+        self.special_move = arcane_shot
+        self.alpha_regular = True
 
 class Goblin_Archer(Monster):
     def __init__(self):
@@ -1739,7 +1984,7 @@ class Dire_Wolf_Pup(Monster):
     def __init__(self):
         super().__init__(
             name="Dire Wolf Pup",
-            hp=21,                       # buffed tier 2 pass: +5 HP
+            hp=26,                       # buffed tier 2 pass: +5 HP
             min_atk=5,                   # +1 ATK
             max_atk=7,
             gold=0,
@@ -1770,13 +2015,13 @@ class Fallen_Warrior(Monster):
     def __init__(self):
         super().__init__(
             name="Fallen Warrior",
-            hp=65,       # v0.6.15: 60 -> 65 (boss-tier durability bump)
-            min_atk=7,   # v0.6.15: 6 -> 7 (now outhits Goblin Warrior & Drowned One)
-            max_atk=11,  # v0.6.15: 10 -> 11
+            hp=70,       # v0.08: 65 -> 70 (tier 4 mini-boss needs staying power)
+            min_atk=8,   # v0.08: 7 -> 8 (defence warp hits harder)
+            max_atk=13,  # v0.08: 11 -> 13 (warp swing 13-16 is scary)
             gold=0,
             xp=75,
             essence=["fallen warrior essence"],
-            defence=6,  # v0.6.15: 5 -> 6 (prologue boss should outrank tier 3s in DEF)
+            defence=7,   # v0.08: 6 -> 7 (boss-tier armour)
             ap=5
         )
         self.special_move = fallen_defence_warp
@@ -1958,12 +2203,17 @@ def chaos_breath(enemy, warrior, fury_triggered=False):
     roll   = random.randint(enemy.min_atk + b, enemy.max_atk + b)
     actual = roll
     mr = int(getattr(warrior, "magic_resistance", 0) or 0)
+    absorbed_chaos = 0
     if mr > 0:
+        original = actual
         actual = max(1, actual - mr)
+        absorbed_chaos = original - actual
     warrior.hp = max(0, warrior.hp - actual)
     monster_math_breakdown(enemy, warrior, roll, actual,
                            tag="Chaos Breath (true damage, ignores DEF)",
                            ignore_defence=True)
+    if absorbed_chaos > 0:
+        print(f"   🔮 Elemental Resistance absorbed {absorbed_chaos} chaos damage!")
 
     # Permanent stat degradation — 10% of current stats, min 1
     atk_loss = max(1, int(warrior.max_atk * 0.10))
@@ -2600,10 +2850,15 @@ def patronus_smite(enemy, warrior):
     dealt = max(1, math.ceil(roll * 1.5))
     # Elemental resistance applies (divine energy)
     mr = int(getattr(warrior, "magic_resistance", 0) or 0)
+    absorbed_smite = 0
     if mr > 0:
+        original = dealt
         dealt = max(1, dealt - mr)
+        absorbed_smite = original - dealt
     warrior.hp = max(0, warrior.hp - dealt)
     print(wrap(f"  ⚔️ Divine Smite: {dealt} damage!"))
+    if absorbed_smite > 0:
+        print(f"   🔮 Elemental Resistance absorbed {absorbed_smite} divine damage!")
 
     # Reset meter
     enemy.smite_meter = 0
@@ -2853,6 +3108,7 @@ MONSTER_TYPES = [
     (Giant_Diseased_Rat, 1, "noob"),       # Noob-exclusive T1 alpha
     # Halloween T1 alpha — injected conditionally below
     (Red_Slime, 2, None),
+    (Hobgoblin_Arcane_Archer_Apprentice, 2, "warrior"),  # Warrior-exclusive T2 alpha
 
     (Noob_Ghost, 2, None),
     (Wolf_Pup_Rider, 3, None),
@@ -2869,12 +3125,28 @@ MONSTER_TYPES = [
 # Halloween monsters are added to the pool only during October.
 # They sit alongside the regular roster (not replacing), adding
 # variety to encounters during the seasonal window.
+# v0.8.05: 3× draw weight so Halloween monsters actually show up
+# enough to make the candy economy work.
 try:
     from collectibles import Giant_Animated_Jack_O_Lantern, The_Trickster, Female_Werewolf, is_october
     if is_october():
-        MONSTER_TYPES.append((Giant_Animated_Jack_O_Lantern, 1, None))
-        MONSTER_TYPES.append((The_Trickster, 2, None))
-        MONSTER_TYPES.append((Female_Werewolf, 3, None))
+        for _ in range(3):  # 3× weight during October
+            MONSTER_TYPES.append((Giant_Animated_Jack_O_Lantern, 1, None))
+            MONSTER_TYPES.append((The_Trickster, 2, None))
+            MONSTER_TYPES.append((Female_Werewolf, 3, None))
+except ImportError:
+    pass  # collectibles not available — skip silently
+
+# Winter Solstice monsters — added during December.
+# v0.8.12: 3× draw weight (50% increase from original 2×) so winter
+# monsters appear frequently enough to fuel the frost-shard economy.
+try:
+    from collectibles import Frost_Sprite, Frost_Goblin, Frost_Duergar, is_december
+    if is_december():
+        for _ in range(3):  # 3× weight during December (50% boost)
+            MONSTER_TYPES.append((Frost_Sprite, 1, None))
+            MONSTER_TYPES.append((Frost_Goblin, 2, None))
+            MONSTER_TYPES.append((Frost_Duergar, 3, None))
 except ImportError:
     pass  # collectibles not available — skip silently
 

@@ -193,6 +193,9 @@ def _flayed_charge_tick(enemy, warrior, actual_damage):
     Called whenever Flayed One deals damage that gets through defence.
     Pool gains actual_damage * 0.25 (min 0.25). Each full charge:
       Flayed One +1 ATK, player -1 ATK/-1 DEF. Cap 5.
+
+    v0.08: Gain is capped at 1.0 per attack (= max 1 charge per hit)
+    to prevent double-charging when player defence is stripped.
     """
     if not hasattr(enemy, "flayed_charges"):
         return  # not a Flayed One
@@ -203,6 +206,7 @@ def _flayed_charge_tick(enemy, warrior, actual_damage):
 
     old_pool    = getattr(enemy, "flayed_pool", 10.0)
     gain        = max(0.25, actual_damage * fill_rate)
+    gain        = min(gain, _CJR_POOL_PER_CHARGE)  # v0.08: cap at 1 charge per attack
     new_pool    = min(old_pool + gain, pool_cap)
     enemy.flayed_pool = new_pool
 

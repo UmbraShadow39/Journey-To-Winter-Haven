@@ -1310,7 +1310,7 @@ def main_menu():
         print("═" * 50)
         print("    JOURNEY TO WINTER HAVEN")
         print("      A New Champion Rises")
-        print("             v0.8.04")
+        print("             v0.8.17")
         print("═" * 50)
         print()
         print("   [1] New Game")

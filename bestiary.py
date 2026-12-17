@@ -88,6 +88,12 @@ FULL_ROSTER = [
         "special": "Impact Bite", "drop": "Javelina Tusk (accessory)",
     },
     {
+        "name": "Hobgoblin Arcane Archer Apprentice", "tier": 2, "is_boss": False,
+        "hp": 23, "min_atk": 3, "max_atk": 7, "def": 2, "ap": 3, "xp": 23,
+        "special": "Arcane Shot", "drop": "Hobgoblin Arcane Archer Apprentice Essence",
+        "difficulty": "warrior",  # Warrior-exclusive T2 alpha
+    },
+    {
         "name": "Dire Wolf Pup", "tier": 2, "is_boss": False,
         "hp": 21, "min_atk": 5, "max_atk": 7, "def": 4, "ap": 3, "xp": 21,
         "special": "Devouring Bite", "drop": "Dire Wolf Pelt (armor)",
@@ -137,6 +143,51 @@ FULL_ROSTER = [
         "name": "Patronus", "tier": 5, "is_boss": True,
         "hp": 162, "min_atk": 7, "max_atk": 12, "def": 10, "ap": 7, "xp": 0,
         "special": "Multi-skill AI", "drop": "Chunk of Sol Metal (material)",
+    },
+
+    # ── Seasonal — Halloween (October) ────────────────────────
+    {
+        "name": "Giant Animated Jack O'Lantern", "tier": 1, "is_boss": False,
+        "hp": 18, "min_atk": 2, "max_atk": 4, "def": 2, "ap": 2, "xp": 15,
+        "special": "Exploding Pumpkin Seeds",
+        "drop": "Enchanted Seed Launcher (accessory)",
+        "seasonal": True,
+    },
+    {
+        "name": "The Trickster", "tier": 2, "is_boss": False,
+        "hp": 25, "min_atk": 3, "max_atk": 5, "def": 2, "ap": 3, "xp": 22,
+        "special": "Lollipop Flurry",
+        "drop": "Sharpened Sucker (weapon)",
+        "seasonal": True,
+    },
+    {
+        "name": "Female Werewolf", "tier": 3, "is_boss": False,
+        "hp": 33, "min_atk": 7, "max_atk": 11, "def": 3, "ap": 4, "xp": 35,
+        "special": "Maul",
+        "drop": "Werewolf Cloak (cape)",
+        "seasonal": True,
+    },
+    # ── Seasonal — Winter Solstice (December) ─────────────────
+    {
+        "name": "Frost Sprite", "tier": 1, "is_boss": False,
+        "hp": 5, "min_atk": 1, "max_atk": 3, "def": 0, "ap": 2, "xp": 10,
+        "special": "Ice Bolt",
+        "drop": "Frost Ring (accessory, Winter Gear)",
+        "seasonal": True,
+    },
+    {
+        "name": "Frost Goblin", "tier": 2, "is_boss": False,
+        "hp": 24, "min_atk": 4, "max_atk": 7, "def": 3, "ap": 3, "xp": 23,
+        "special": "Frost Slash",
+        "drop": "Frost Sword (weapon, Winter Gear)",
+        "seasonal": True,
+    },
+    {
+        "name": "Frost Duergar", "tier": 3, "is_boss": False,
+        "hp": 35, "min_atk": 4, "max_atk": 6, "def": 6, "ap": 3, "xp": 35,
+        "special": "Frost Shield Bash",
+        "drop": "Frost Shield (shield, Winter Gear)",
+        "seasonal": True,
     },
 ]
 
@@ -208,10 +259,14 @@ def _roster_for_difficulty(difficulty):
 
 
 def is_bestiary_complete(difficulty):
-    """True if every monster available on this difficulty has been encountered."""
+    """True if every non-seasonal monster on this difficulty has been encountered.
+    Seasonal monsters are bonus entries — they don't block completion.
+    (Will change to True once the World Arena is added.)"""
     data = _load_bestiary()
     diff_data = data.get(difficulty, {})
     for entry in _roster_for_difficulty(difficulty):
+        if entry.get("seasonal"):
+            continue  # seasonal monsters don't count for completion
         if entry["name"] not in diff_data:
             return False
     return True
@@ -451,7 +506,12 @@ def show_bestiary():
         # Filter roster to only monsters available on this difficulty
         diff_roster = _roster_for_difficulty(current_diff)
         total_monsters = len(diff_roster)
+        core_monsters = sum(1 for e in diff_roster if not e.get("seasonal"))
         discovered = sum(1 for e in diff_roster if e["name"] in save_lookup)
+        core_discovered = sum(
+            1 for e in diff_roster
+            if e["name"] in save_lookup and not e.get("seasonal")
+        )
 
         # Group roster by tier
         by_tier = {}
@@ -486,9 +546,13 @@ def show_bestiary():
                     tabs.append(f" {label} ")
             print("  " + "  ".join(tabs))
 
-            # Completion status
-            complete_str = " ✅ COMPLETE!" if discovered == total_monsters else ""
-            print(f"  Discovered: {discovered}/{total_monsters}{complete_str}")
+            # Completion status (seasonal monsters are bonus, not required)
+            complete_str = " ✅ COMPLETE!" if core_discovered == core_monsters else ""
+            seasonal_count = total_monsters - core_monsters
+            if seasonal_count > 0:
+                print(f"  Discovered: {core_discovered}/{core_monsters}{complete_str}  (+{discovered - core_discovered} seasonal)")
+            else:
+                print(f"  Discovered: {discovered}/{total_monsters}{complete_str}")
             print()
             print(f"  {tier_header}  ({tier_discovered}/{len(tier_monsters)})")
             if tier_desc:

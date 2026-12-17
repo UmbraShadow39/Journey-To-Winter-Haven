@@ -22,6 +22,7 @@ from titles import (
     check_breadth_titles,
     check_skill_mastery,
     check_true_jack_of_all_trades,
+    check_ace,
 )
 from combat_log import log
 
@@ -53,11 +54,21 @@ def war_cry_ap_cost(*a, **kw):       return _lazy_combat().war_cry_ap_cost(*a, *
 def war_cry(*a, **kw):               return _lazy_combat().war_cry(*a, **kw)
 def defence_break_ap_cost(*a, **kw): return _lazy_combat().defence_break_ap_cost(*a, **kw)
 def defence_break(*a, **kw):         return _lazy_combat().defence_break(*a, **kw)
+def iron_guard_ap_cost(*a, **kw):    return _lazy_combat().iron_guard_ap_cost(*a, **kw)
+def iron_guard(*a, **kw):            return _lazy_combat().iron_guard(*a, **kw)
 def assassins_strike_available(*a, **kw): return _lazy_combat().assassins_strike_available(*a, **kw)
 def assassins_strike_ap_cost(*a, **kw):   return _lazy_combat().assassins_strike_ap_cost(*a, **kw)
 def assassins_strike(*a, **kw):      return _lazy_combat().assassins_strike(*a, **kw)
 def chimera_fury_add(*a, **kw):      return _lazy_combat().chimera_fury_add(*a, **kw)
 def patronus_smite_add(*a, **kw):    return _lazy_combat().patronus_smite_add(*a, **kw)
+def imbue_arrow_ap_cost(*a, **kw):   return _lazy_combat().imbue_arrow_ap_cost(*a, **kw)
+def imbue_arrow_available(*a, **kw): return _lazy_combat().imbue_arrow_available(*a, **kw)
+def imbue_arrow(*a, **kw):           return _lazy_combat().imbue_arrow(*a, **kw)
+def player_ice_bolt_available(*a, **kw): return _lazy_combat().player_ice_bolt_available(*a, **kw)
+def player_ice_bolt(*a, **kw):       return _lazy_combat().player_ice_bolt(*a, **kw)
+def player_frost_ring_refill(*a, **kw): return _lazy_combat().player_frost_ring_refill(*a, **kw)
+def player_blizzard_bolt_available(*a, **kw): return _lazy_combat().player_blizzard_bolt_available(*a, **kw)
+def player_blizzard_bolt(*a, **kw):  return _lazy_combat().player_blizzard_bolt(*a, **kw)
 def display_run_score(*a, **kw):     return _lazy_gold().display_run_score(*a, **kw)
 
 
@@ -257,6 +268,11 @@ class Hero(Creator):
                 # ── Halloween seasonal (v0.08) ──
                 "silver_tonic":         0,  # 🐺 Cure lycanthropy
                 "monster_candy":       0,  # 👹 Fear throwable (Halloween)
+                # ── Winter seasonal consumables (v0.8.08) ──
+                "frost_potion":        0,  # ❄️ +3 ice dmg on weapon for entire fight (3 charges, 2 boss)
+                "ye_olde_nog":         0,  # 🍺 Full HP + full AP + clear all ailments
+                "solstice_present":    0,  # 🎁 +1 random Part-1 buff + 1 random Part-2 buff + 20% MR
+                "hot_cocoa":           0,  # ☕ 50% HP + 50% AP + clear frost DoTs
             }
         else:
             self.potions = potions
@@ -278,11 +294,14 @@ class Hero(Creator):
         # ------------------------------------------------------------------
         self.skills = set()
         self.skill_ranks = {
-            "heal":           0,
-            "power_strike":   0,
-            "war_cry":        0,
-            "defence_break":  0,
-            "death_defier":   0,
+            "heal":               0,
+            "power_strike":       0,
+            "war_cry":            0,
+            "defence_break":      0,
+            "death_defier":       0,
+            "frost_bolt":         0,
+            "arcane_proficiency":  0,
+            "iron_guard":         0,
         }
         self.skill_progress = {}
 
@@ -521,6 +540,9 @@ class Hero(Creator):
         candy_tag = f"   🍬 Candy: {candy}" if candy > 0 else ""
         if candy_tag:
             print(f"🎃 Halloween Candy: {candy}")
+        shards = getattr(self, "blackfrost_shards", 0)
+        if shards > 0:
+            print(f"🖤 Blackfrost Shards: {shards}")
         # Bonus sources (the stuff you care about mid-fight)
         adr = getattr(self, "current_bonus_damage", 0)
         wc_bonus = getattr(self, "war_cry_bonus", 0)
@@ -535,6 +557,11 @@ class Hero(Creator):
             parts.append(f"War Cry {wc_bonus} ({wc_turns}T)")
         if bers_active:
             parts.append(f"Berserk {bers_bonus}")
+        ig_turns = getattr(self, "iron_guard_turns", 0)
+        ig_pct   = getattr(self, "iron_guard_pct", 0.0)
+        if ig_turns > 0 and ig_pct > 0:
+            ig_label = "Impenetrable" if getattr(self, "iron_guard_impenetrable", False) else f"-{int(ig_pct*100)}%"
+            parts.append(f"🛡️ Iron Guard {ig_label} ({ig_turns}T)")
         equip_bonus = getattr(self, "equipment_bonus_damage", 0)
         if equip_bonus:
             parts.append(f"Equip +{equip_bonus}")
@@ -735,6 +762,20 @@ class Hero(Creator):
         else:
             print("   Status: Inactive")
 
+        ig_turns = getattr(self, "iron_guard_turns", 0)
+        ig_pct   = getattr(self, "iron_guard_pct", 0.0)
+        ig_impen = getattr(self, "iron_guard_impenetrable", False)
+        print("\n🛡️ Iron Guard:")
+        if ig_turns > 0 and ig_pct > 0:
+            print("   Status: ACTIVE")
+            if ig_impen:
+                print("   Mode: IMPENETRABLE (0 physical damage)")
+            else:
+                print(f"   Physical Reduction: {int(ig_pct * 100)}%")
+            print(f"   Turns Remaining: {ig_turns}")
+        else:
+            print("   Status: Inactive")
+
         # --- Skills ---
         print("\n⚔️  Skills:")
         skill_ranks = getattr(self, "skill_ranks", {})
@@ -905,11 +946,11 @@ SKILL_DEFS = {
         "upgrade_costs": [1, 1, 2, 3, 4],
         "tier2_name": "Double Strike",
         "rank_descs": {
-            1: "Bonus damage = half your attack roll (rounded down).          1 AP",
-            2: "Bonus damage = half your attack roll (rounded up).            1 AP",
-            3: "Bonus damage = \u00be your attack roll (rounded down).             2 AP",
-            4: "Bonus damage = \u00be your attack roll (rounded up).               2 AP",
-            5: "Bonus damage = your full attack roll.                         3 AP",
+            1: "Bonus damage = 50% of your attack roll.                       1 AP",
+            2: "Bonus damage = 60% of your attack roll.                       2 AP",
+            3: "Bonus damage = 70% of your attack roll.                       3 AP",
+            4: "Bonus damage = 80% of your attack roll.                       4 AP",
+            5: "Bonus damage = 90% + 25% chance of double strike.             5 AP",
         },
     },
     "heal": {
@@ -920,10 +961,10 @@ SKILL_DEFS = {
         "tier2_name": "Triage",
         "rank_descs": {
             1: "Restore 10% max HP.                                           1 AP",
-            2: "Restore 20% max HP. Cures Blind and Poison.                   1 AP",
-            3: "Restore 30% max HP. Cures Blind and Poison.                   2 AP",
-            4: "Restore 40% max HP. Cures Blind, Poison, Paralyze, Burn.      2 AP",
-            5: "Restore 50% max HP. Cures all status effects except psychic. 3 AP",
+            2: "Restore 20% max HP. Cures Blind and Poison.                   2 AP",
+            3: "Restore 30% max HP. Cures Blind and Poison.                   3 AP",
+            4: "Restore 40% max HP. Cures Blind, Poison, Paralyze, Burn.      4 AP",
+            5: "Restore 50% max HP. Cures all. 25% chance +50% AP.            5 AP",
         },
     },
     "war_cry": {
@@ -934,10 +975,10 @@ SKILL_DEFS = {
         "tier2_name": "War Shout",
         "rank_descs": {
             1: "Strike + buff: +10% ATK for 3 turns (min +1).                 1 AP",
-            2: "Strike + buff: +15% ATK for 3 turns (min +1).                 1 AP",
-            3: "Strike + buff: +20% ATK for 3 turns (min +1).                 2 AP",
-            4: "Strike + buff: +25% ATK for 4 turns (min +1).                 2 AP",
-            5: "Strike + buff: +35% ATK for 3 turns (min +1).                 3 AP",
+            2: "Strike + buff: +15% ATK for 3 turns (min +1).                 2 AP",
+            3: "Strike + buff: +20% ATK for 3 turns (min +1).                 3 AP",
+            4: "Strike + buff: +25% ATK for 4 turns (min +1).                 4 AP",
+            5: "Strike + buff: +35% ATK 3 turns. 25% chance extra turn.       5 AP",
         },
     },
     "defence_break": {
@@ -947,11 +988,11 @@ SKILL_DEFS = {
         "upgrade_costs": [1, 2, 3, 4, 4],
         "tier2_name": "Defence Shatter",
         "rank_descs": {
-            1: "Strike + reduce enemy DEF 10% (min 1) for 2 turns.  0 DEF: +1 true. 2 AP",
+            1: "Strike + reduce enemy DEF 10% (min 1) for 2 turns.  0 DEF: +1 true. 1 AP",
             2: "Strike + reduce enemy DEF 20% (min 1) for 2 turns.  0 DEF: +1 true. 2 AP",
             3: "Strike + reduce enemy DEF 30% (min 1) for 3 turns.  0 DEF: +1 true. 3 AP",
-            4: "Strike + reduce enemy DEF 40% (min 1) for 3 turns.  0 DEF: +1 true. 3 AP",
-            5: "Strike + reduce enemy DEF 50% (min 1) for 3 turns.  0 DEF: +1 true. 4 AP",
+            4: "Strike + reduce enemy DEF 40% (min 1) for 3 turns.  0 DEF: +1 true. 4 AP",
+            5: "Strike + DEF -50% 3 turns. 25% shatter to 0. 0 DEF: +1 true. 5 AP",
         },
     },
     "death_defier": {
@@ -961,11 +1002,11 @@ SKILL_DEFS = {
         "upgrade_costs": [2, 3, 3, 4, 5],
         "tier2_name": "Undying",
         "rank_descs": {
-            1: "Survive lethal damage at 1 HP. One use per fight.           3 AP",
+            1: "Survive lethal damage at 1 HP. One use per fight.           2 AP",
             2: "Survive lethal damage at 10% max HP. One use per fight.     3 AP",
             3: "Survive lethal damage at 20% max HP. One use per fight.     4 AP",
-            4: "Survive lethal damage at 30% max HP. One use per fight.     4 AP",
-            5: "Survive lethal damage at 40% max HP. One use per fight.     5 AP",
+            4: "Survive lethal damage at 30% max HP. One use per fight.     5 AP",
+            5: "Survive at 40% HP. 25% chance +3 AP. One use per fight.      6 AP",
         },
     },
 
@@ -986,6 +1027,63 @@ SKILL_DEFS = {
             3: "+15% ATK while dual-wielding.                                passive",
             4: "+20% ATK while dual-wielding.                                passive",
             5: "+25% ATK; off-hand gets a separate 50% chance to also proc.  passive",
+        },
+    },
+
+    # v0.8.06: Frost Bolt — innate magic taught by the Lady of Winter.
+    # Requires frost_bolt_learned = True (ring trade-in) before it can
+    # appear in the skill-up menu. Damage scales by rank, AP cost = rank.
+    "frost_bolt": {
+        "name": "Frost Bolt",
+        "min_level": 1,
+        "max_rank": 5,
+        "upgrade_costs": [1, 0, 0, 0, 0],  # R1 = 1 SP; R2-R5 via shards only
+        "tier2_name": "Blizzard",
+        "requires_ring_or_learned": True,   # visible when Frost Ring equipped OR learned
+        "shard_only_after_r1": True,        # R2+ upgraded at Lady's shop with shards
+        "rank_descs": {
+            1: "Hurl a bolt of frost — 6-10 magic dmg (ignores DEF).",
+            2: "Frost bolt — 7-12 magic dmg (ignores DEF).",
+            3: "Frost bolt — 8-14 magic dmg (ignores DEF).",
+            4: "Frost bolt — 9-16 magic dmg (ignores DEF).",
+            5: "Frost bolt — 10-17 magic dmg + 25% chance double damage.",
+        },
+    },
+
+    # v0.8.06: Arcane Proficiency — passive magic damage multiplier.
+    # +10% per rank to ALL magic/elemental attacks (Frost Bolt, Imbue
+    # Arrow, future spells). Requires frost_bolt_learned.
+    "arcane_proficiency": {
+        "name": "Arcane Proficiency",
+        "min_level": 1,
+        "max_rank": 5,
+        "upgrade_costs": [1, 2, 3, 4, 5],
+        "tier2_name": "Arcane Mastery",
+        "requires_frost_bolt": True,  # only shows once frost_bolt_learned
+        "rank_descs": {
+            1: "+10% damage to all magic/elemental attacks.                  passive",
+            2: "+20% damage to all magic/elemental attacks.                  passive",
+            3: "+30% damage to all magic/elemental attacks.                  passive",
+            4: "+40% damage to all magic/elemental attacks.                  passive",
+            5: "+50% damage + 25% chance spell costs half AP.                  passive",
+        },
+    },
+
+    # v0.8.06: Iron Guard — ranked defensive stance (replaces old simple Defend).
+    # Physical damage only; DEF-ignoring specials (Chaos Breath, Patronus Smite,
+    # Psychic Shred) bypass it. Magic Resistance handles elemental/divine.
+    "iron_guard": {
+        "name": "Iron Guard",
+        "min_level": 3,
+        "max_rank": 5,
+        "upgrade_costs": [1, 1, 2, 3, 4],
+        "tier2_name": "Adamantine Wall",
+        "rank_descs": {
+            1: "Reduce physical damage by 25% for 2 turns.                   1 AP",
+            2: "Reduce physical damage by 30% for 2 turns.                   2 AP",
+            3: "Reduce physical damage by 35% for 3 turns.                   3 AP",
+            4: "Reduce physical damage by 40% for 3 turns.                   4 AP",
+            5: "Impenetrable (1 turn) + 50% reduction for 3 more turns.      5 AP",
         },
     },
 }
@@ -1034,7 +1132,23 @@ def get_skill_desc(key, hero):
 def skill_visible(hero, key):
     """Hide skills until min_level, unless already unlocked."""
     rank = hero.skill_ranks.get(key, 0)
-    req = SKILL_DEFS[key]["min_level"]
+    data = SKILL_DEFS[key]
+    req = data["min_level"]
+
+    # v0.8.10: Frost Bolt — visible when Frost Ring is equipped OR already learned.
+    if data.get("requires_ring_or_learned"):
+        if getattr(hero, "frost_bolt_learned", False):
+            return True
+        # Check if a Frost Ring is equipped in either finger slot
+        for slot in ("finger_1", "finger_2"):
+            ring = hero.equipment.get(slot)
+            if ring and getattr(ring, "name", "") == "Frost Ring":
+                return True
+        return False
+
+    # v0.8.10: Arcane Proficiency — visible once Frost Bolt is learned (R1 purchased).
+    if data.get("requires_frost_bolt"):
+        return getattr(hero, "frost_bolt_learned", False)
 
     # Dual Wielder is only visible when player is actively dual-wielding
     # (two non-shield weapons equipped). Once seen/purchased, always visible.
@@ -1061,6 +1175,10 @@ def next_skill_cost(hero, key):
 
     if rank >= max_rank:
         return None  # already maxed
+
+    # v0.8.10: Frost Bolt R2+ can only be upgraded with shards at Lady's shop.
+    if SKILL_DEFS[key].get("shard_only_after_r1") and rank >= 1:
+        return None  # shard-only — not upgradable via skill points
 
     base_cost = costs[rank]
 
@@ -1100,6 +1218,13 @@ def show_skill_tree(hero):
 
             if is_placeholder:
                 cost_text = "—"
+                prog_text = ""
+            elif cost is None and rank >= max_rank:
+                cost_text = "MAX"
+                prog_text = ""
+            elif cost is None and data.get("shard_only_after_r1") and rank >= 1:
+                # v0.8.10: Frost Bolt R2+ requires shards at the Lady's shop
+                cost_text = "❄️ Shards (visit the Lady of Winter)"
                 prog_text = ""
             elif cost is None:
                 cost_text = "MAX"
@@ -1168,6 +1293,10 @@ def show_skill_tree(hero):
         bank = hero.skill_progress.get(key, 0)
 
         if cost is None:
+            # v0.8.10: Frost Bolt R2+ — tell player to visit the Lady
+            if SKILL_DEFS[key].get("shard_only_after_r1") and rank >= 1:
+                print(f"\n❄️ Frost Bolt can only be ranked up with Blackfrost Shards.")
+                print("   Visit the Lady of Winter to upgrade.")
             input("\nPress Enter...")
             continue
 
@@ -1221,6 +1350,12 @@ def show_skill_tree(hero):
                     hero.death_defier_river = False
                 hero.death_defier_active = False
                 hero.death_defier_used   = False
+            # v0.8.10: Frost Bolt R1 — learning the spell permanently.
+            # Ring is NOT consumed. Spell persists even if ring is sold.
+            if key == "frost_bolt" and hero.skill_ranks[key] == 1:
+                hero.frost_bolt_learned = True
+                print("\n❄️ You channel the Frost Ring's power and learn Frost Bolt!")
+                print("   The spell is now yours permanently — the ring is not consumed.")
             # Dual Wielder rank 1: re-run modifier so full off-hand damage applies immediately
             # and title check fires if player is already dual-wielding  — v0.7.11
             if key == "dual_wielder":
@@ -1234,6 +1369,7 @@ def show_skill_tree(hero):
             check_breadth_titles(hero, key)
             check_skill_mastery(hero, key)
             check_true_jack_of_all_trades(hero)
+            check_ace(hero)
         elif to_invest > 0:
             cost = next_skill_cost(hero, key)
             bank = hero.skill_progress.get(key, 0)
@@ -1362,6 +1498,30 @@ def skill_menu(hero, enemy):
             options.append(("defence_break", label, fn))
 
         # -------------------------
+        # IRON GUARD (defensive stance — replaces old Defend)
+        # -------------------------
+        ig_rank = hero.skill_ranks.get("iron_guard", 0)
+        if ig_rank > 0:
+            max_rank = min(ig_rank, 5)
+            affordable = [r for r in range(1, max_rank + 1)
+                          if hero.ap >= iron_guard_ap_cost(r, hero)]
+            if not affordable:
+                label = f"Iron Guard (Rank {ig_rank}) [Not enough AP]"
+                fn = None
+            else:
+                default_rank = max(affordable)
+                default_cost = iron_guard_ap_cost(default_rank, hero)
+                pct = _lazy_combat().IRON_GUARD_REDUCTION[default_rank]
+                turns = _lazy_combat().IRON_GUARD_TURNS[default_rank]
+                extra = ""
+                if default_rank == 5:
+                    extra = " (1T Impenetrable + 3T 50%)"
+                label = (f"Iron Guard (Rank {ig_rank} → {default_rank}, "
+                         f"Cost {default_cost} AP, -{int(pct*100)}% phys {turns}T{extra})")
+                fn = lambda h=hero, e=enemy, r=default_rank: iron_guard(h, e, r)
+            options.append(("iron_guard", label, fn))
+
+        # -------------------------
         # ASSASSIN'S STRIKE (hidden capstone — Power Strike R5 + Dual Wielder R5)
         # -------------------------
         if assassins_strike_available(hero):
@@ -1374,6 +1534,114 @@ def skill_menu(hero, enemy):
                          f"both blades +75% fused, 75% proc chance each hand)")
                 fn = lambda h=hero, e=enemy: assassins_strike(h, e)
             options.append(("assassins_strike", label, fn))
+
+        # -------------------------
+        # IMBUE ARROW (Arcane Bow weapon special — learned warrior trick)
+        # -------------------------
+        if imbue_arrow_available(hero):
+            ia_cost = imbue_arrow_ap_cost(hero)
+            bow = hero.equipment.get("main_hand")
+            dot_t = getattr(bow, "dot_turns", 0)
+            frz_t = getattr(bow, "freeze_turns", 0)
+            if hero.ap < ia_cost:
+                label = f"Imbue Arrow — random elemental arrow (Cost {ia_cost} AP) [Not enough AP]"
+                fn = None
+            else:
+                label = (f"Imbue Arrow — random elemental arrow "
+                         f"(Cost {ia_cost} AP, DoT {dot_t}t, Ice freeze {frz_t}t)")
+                fn = lambda h=hero, e=enemy: imbue_arrow(h, e)
+            options.append(("imbue_arrow", label, fn))
+
+        # -------------------------
+        # ICE BOLT (Frost Ring weapon special — charge-based magic)
+        # -------------------------
+        if player_ice_bolt_available(hero):
+            from combat import _get_frost_ring
+            ring = _get_frost_ring(hero)
+            charges = getattr(ring, "charges", 0) if ring else 0
+            max_ch = getattr(ring, "max_charges", 0) if ring else 0
+            min_d = getattr(ring, "ring_min_dmg", 0) if ring else 0
+            max_d = getattr(ring, "ring_max_dmg", 0) if ring else 0
+            refill_cost = getattr(ring, "refill_ap", 1) if ring else 1
+            if charges < 1:
+                label = f"Ice Bolt — {min_d}-{max_d} magic dmg [NO CHARGES — refill for {refill_cost} AP]"
+                fn = None
+            else:
+                label = (f"Ice Bolt — {min_d}-{max_d} magic dmg "
+                         f"(Charges: {charges}/{max_ch})")
+                fn = lambda h=hero, e=enemy: player_ice_bolt(h, e)
+            options.append(("ice_bolt", label, fn))
+
+            # Refill option (only show if not full)
+            if charges < max_ch:
+                missing = max_ch - charges
+                max_useful = (missing + 1) // 2   # AP needed for full refill
+                if hero.ap < 1:
+                    r_label = f"Refill Frost Ring (1 AP = 2 charges) [Not enough AP]"
+                    r_fn = None
+                else:
+                    can_spend = min(hero.ap, max_useful)
+                    can_restore = min(can_spend * 2, missing)
+                    r_label = (f"Refill Frost Ring (1 AP = 2 charges, "
+                               f"up to {can_spend} AP → +{can_restore} charges)")
+                    r_fn = lambda h=hero: player_frost_ring_refill(h)
+                options.append(("frost_ring_refill", r_label, r_fn))
+
+        # -------------------------
+        # BLIZZARD BOLT (Ring of Blizzard — high damage, no refill)
+        # -------------------------
+        if player_blizzard_bolt_available(hero):
+            from combat import _get_ring_of_blizzard
+            b_ring = _get_ring_of_blizzard(hero)
+            b_charges = getattr(b_ring, "charges", 0) if b_ring else 0
+            b_max_ch = getattr(b_ring, "max_charges", 0) if b_ring else 0
+            b_min_d = getattr(b_ring, "ring_min_dmg", 0) if b_ring else 0
+            b_max_d = getattr(b_ring, "ring_max_dmg", 0) if b_ring else 0
+            if b_charges < 1:
+                label = f"Blizzard Bolt — {b_min_d}-{b_max_d} magic dmg [NO CHARGES]"
+                fn = None
+            else:
+                label = (f"Blizzard Bolt — {b_min_d}-{b_max_d} magic dmg "
+                         f"(Charges: {b_charges}/{b_max_ch})")
+                fn = lambda h=hero, e=enemy: player_blizzard_bolt(h, e)
+            options.append(("blizzard_bolt", label, fn))
+
+        # -------------------------
+        # FROST BOLT (innate magic — unlocked via skill tree with Frost Ring)
+        # -------------------------
+        if getattr(hero, "frost_bolt_learned", False):
+            fb_rank = hero.skill_ranks.get("frost_bolt", 0)
+            if fb_rank >= 1:
+                from combat import (FROST_BOLT_DAMAGE,
+                                   _arcane_proficiency_multiplier,
+                                   frost_bolt_ap_cost)
+                fb_min, fb_max = FROST_BOLT_DAMAGE.get(fb_rank, (6, 10))
+                ap_mult = _arcane_proficiency_multiplier(hero)
+                if ap_mult > 1.0:
+                    # Show boosted range
+                    fb_min = int(fb_min * ap_mult)
+                    fb_max = int(fb_max * ap_mult)
+                ap_cost = frost_bolt_ap_cost(fb_rank, hero)
+
+                # Build capstone tag(s) for R5 skills
+                capstone_parts = []
+                if fb_rank >= 5:
+                    capstone_parts.append("double dmg")
+                ap_rank = hero.skill_ranks.get("arcane_proficiency", 0)
+                if ap_rank >= 5:
+                    capstone_parts.append("half cost")
+                capstone = (" + " + " & ".join(capstone_parts) + " chance") if capstone_parts else ""
+
+                if hero.ap < ap_cost:
+                    label = (f"Frost Bolt (R{fb_rank}) — {fb_min}-{fb_max} magic dmg"
+                             f"{capstone} [Not enough AP]")
+                    fn = None
+                else:
+                    label = (f"Frost Bolt (R{fb_rank}) — {fb_min}-{fb_max} magic dmg, "
+                             f"{ap_cost} AP{capstone}")
+                    from combat import player_frost_bolt
+                    fn = lambda h=hero, e=enemy: player_frost_bolt(h, e)
+                options.append(("frost_bolt", label, fn))
 
         print("=== SKILLS ===")
         if not options:
@@ -1683,6 +1951,31 @@ class Warrior(Hero):
         # HALLOWEEN CANDY (seasonal currency — hidden outside October)
         # ------------------------------------------------------------------
         self.halloween_candy = 0
+
+        # ------------------------------------------------------------------
+        # BLACKFROST SHARDS (seasonal currency — hidden outside December)
+        # ------------------------------------------------------------------
+        self.blackfrost_shards = 0
+
+        # ------------------------------------------------------------------
+        # FROST BOLT — innate magic unlocked via skill tree (Frost Ring equipped)
+        # R1 costs 1 skill point. R2-R5 cost Blackfrost Shards at Lady's shop.
+        # Ring NOT consumed. Spell is permanent once R1 is purchased.
+        # ------------------------------------------------------------------
+        self.frost_bolt_learned = False   # set True when R1 purchased in skill tree
+        self.frost_bolt_rank    = 0      # 0 = not ranked, 1 via SP, 2-5 via shards
+
+        # Defend (legacy — kept for save-file compat, no longer used)
+        self.defending = False
+
+        # ------------------------------------------------------------------
+        # IRON GUARD SYSTEM (replaces old simple Defend)
+        # Percentage-based physical damage reduction buff.
+        # ------------------------------------------------------------------
+        self.iron_guard_pct             = 0.0    # current reduction (0.25–0.50)
+        self.iron_guard_turns           = 0      # remaining turns
+        self.iron_guard_impenetrable    = False   # R5 first-turn full block
+        self.iron_guard_skip_first_tick = False   # prevents tick on cast turn
 
         # ------------------------------------------------------------------
         # WAR CRY SYSTEM

@@ -6,14 +6,22 @@
     },
     "enchanted_seed_launcher": {
       "first_found": "2026-09-09",
-      "times_found": 2
+      "times_found": 4
     },
     "sharpened_sucker": {
       "first_found": "2026-09-15",
-      "times_found": 6
+      "times_found": 8
     },
     "werewolf_cloak": {
       "first_found": "2026-09-17",
+      "times_found": 3
+    },
+    "frost_ring": {
+      "first_found": "2026-11-06",
+      "times_found": 40
+    },
+    "frost_sword": {
+      "first_found": "2026-12-11",
       "times_found": 2
     }
   },

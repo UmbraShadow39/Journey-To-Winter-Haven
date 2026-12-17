@@ -41,6 +41,7 @@ from shared import (
     Monster, Equipment,
     wrap, space, clear_screen, continue_text, show_health,
     lvl_bonus, monster_math_breakdown, monster_deal_damage,
+    apply_turn_stop,
     WIDTH,
 )
 from combat_log import COMBAT_LOG, log
@@ -374,6 +375,42 @@ def grant_seasonal_starting_item(warrior):
         ))
         space()
 
+    # v0.8.12: Winter Solstice starting shard — Elwyn gives you one
+    if is_december():
+        warrior.blackfrost_shards = getattr(warrior, "blackfrost_shards", 0) + 1
+        print(wrap(
+            "Elwyn hesitates, then reaches into her satchel and pulls out "
+            "a jagged dark crystal. It pulses faintly with cold light.",
+            WIDTH
+        ))
+        space()
+        continue_text()
+        clear_screen()
+        print(wrap(
+            "\"I found this on the road to Winter Haven,\" she says, turning "
+            "it over in her fingers. \"I've seen similar things deeper in — "
+            "they form where the winter creatures fall. Something about their "
+            "blood... it hardens into this.\"",
+            WIDTH
+        ))
+        space()
+        print(wrap(
+            "She presses it into your hand. Her expression darkens.",
+            WIDTH
+        ))
+        space()
+        print(wrap(
+            "\"Be careful with it. Whatever made this... it doesn't feel "
+            "right. There's something corrupted in it.\"",
+            WIDTH
+        ))
+        space()
+        print(wrap(
+            "💎 Blackfrost Shard added to your inventory. (+1 shard)",
+            WIDTH
+        ))
+        space()
+
 
 def apply_birthday_cake(hero, in_combat=False):
     """
@@ -559,6 +596,23 @@ def award_halloween_candy(warrior, enemy):
     candy = tier + (level - 1)
     warrior.halloween_candy += candy
     return candy
+
+
+def award_blackfrost_shards(warrior, enemy):
+    """Award Blackfrost Shards after defeating a Winter Solstice monster."""
+    winter_monsters = {
+        "Frost Sprite", "Frost Goblin", "Frost Duergar",
+        "Mutated Gingerbread Man", "Killer Frosty", "Krampus",
+    }
+    if enemy.name not in winter_monsters:
+        return 0
+    tier = getattr(enemy, "tier", 1)
+    level = getattr(enemy, "level", 1)
+    shards = tier + (level - 1)
+    warrior.blackfrost_shards += shards
+    return shards
+
+
 # ============================================================
 # 🎃 OCTOBER — HALLOWEEN EVENT
 # ============================================================
@@ -778,7 +832,7 @@ def apply_halloween_set_bonus(warrior):
     if pieces >= 4:
         titles = getattr(warrior, "titles", [])
         if "spirit_of_halloween" not in titles:
-            titles.append("spirit_of_halloween")
+            titles.add("spirit_of_halloween")
             print("\n  🎃💀 TITLE UNLOCKED: Spirit of Halloween!")
             print("       The full Halloween Warrior set empowers you with Dread Aura!")
 
@@ -1285,7 +1339,10 @@ def roll_halloween_drop(hero, defeated_monster_name):
                 f"{'. '.join(parts)}."
             )
 
-        hero.inventory.append(dropped)
+        # NOTE: Do NOT append to hero.inventory here — offer_loot() in
+        # combat.py handles placement (equip or bag) after the player chooses.
+        # Adding here caused duplication: one copy from this append, another
+        # from offer_loot's "saved to bag" path.
         print(f"\n   🎃 HALLOWEEN DROP: {dropped.name} ({rarity.title()})!")
         print(f"      \"{dropped.flavour}\"")
 
@@ -1649,6 +1706,745 @@ class Krampus(Monster):
 
 
 # ============================================================
+# ❄️ WINTER SOLSTICE — YEAR 1: DARK FOLKLORE
+# ============================================================
+# Year 1 replaces the modern Christmas set (Elf/Gingerbread/Frosty)
+# with creatures drawn from Celtic, Norse, and Alpine winter folklore.
+# Three-tier seasonal encounter pool for December.
+# The modern set (above) stays in code for future years / roguelike mode.
+
+# ---------- Frost Ring — Rarity-Scaled Stats ----------
+FROST_RING_STATS = {
+    "poor":      {"capacity": 1, "start": 1, "min_dmg": 2,  "max_dmg": 5,  "refill_ap": 1},
+    "normal":    {"capacity": 2, "start": 1, "min_dmg": 3,  "max_dmg": 6,  "refill_ap": 1},
+    "uncommon":  {"capacity": 3, "start": 2, "min_dmg": 5,  "max_dmg": 9,  "refill_ap": 2},
+    "rare":      {"capacity": 4, "start": 2, "min_dmg": 6,  "max_dmg": 10, "refill_ap": 2},
+    "epic":      {"capacity": 5, "start": 3, "min_dmg": 7,  "max_dmg": 12, "refill_ap": 3},
+    "legendary": {"capacity": 6, "start": 3, "min_dmg": 8,  "max_dmg": 13, "refill_ap": 3},
+    "mythril":   {"capacity": 8, "start": 4, "min_dmg": 10, "max_dmg": 17, "refill_ap": 4},
+}
+
+FROST_RING = Equipment(
+    name="Frost Ring",
+    slot="ring",
+    rarity="normal",
+    tier=1,
+    atk_min=0,
+    atk_max=0,
+    defence=0,
+    max_hp=0,
+    max_charges=2,
+    flavour="A pale blue ring that hums with frost magic. "
+            "Channels the wearer's focus into bolts of pure ice. "
+            "Each bolt ignores physical armor — only magic resistance "
+            "can dampen the cold.",
+)
+
+# ---------- Ring of Blizzard — Rarity-Scaled Stats ----------
+# Purchased from the Lady of Winter for 20 Blackfrost Shards.
+# Massive magic damage (24-40 at normal), only 3 charges, NO refill.
+# A glass-cannon ring — three devastating blasts per fight, then it's done.
+# Not part of the Winter Gear set (the set is already 4 pieces).
+RING_OF_BLIZZARD_STATS = {
+    "poor":      {"capacity": 3, "start": 3, "min_dmg": 20, "max_dmg": 34},
+    "normal":    {"capacity": 3, "start": 3, "min_dmg": 24, "max_dmg": 40},
+    "uncommon":  {"capacity": 3, "start": 3, "min_dmg": 28, "max_dmg": 46},
+    "rare":      {"capacity": 3, "start": 3, "min_dmg": 32, "max_dmg": 52},
+    "epic":      {"capacity": 3, "start": 3, "min_dmg": 36, "max_dmg": 58},
+    "legendary": {"capacity": 3, "start": 3, "min_dmg": 40, "max_dmg": 64},
+    "mythril":   {"capacity": 3, "start": 3, "min_dmg": 48, "max_dmg": 76},
+}
+RING_OF_BLIZZARD_SHARD_COST = 20
+FROST_POTION_SHARD_COST = 5
+YE_OLDE_NOG_SHARD_COST = 8
+SOLSTICE_PRESENT_SHARD_COST = 15
+HOT_COCOA_SHARD_COST = 3
+
+RING_OF_BLIZZARD = Equipment(
+    name="Ring of Blizzard",
+    slot="ring",
+    rarity="normal",
+    tier=3,
+    atk_min=0,
+    atk_max=0,
+    defence=0,
+    max_hp=0,
+    max_charges=3,
+    flavour="A dark ring crackling with the fury of a winter storm. "
+            "Three devastating blasts of arctic force — no refill. "
+            "Each bolt ignores physical armor — only magic resistance "
+            "can dampen the cold.",
+)
+
+# ---------- Frost Sword — Rarity-Scaled Stats ----------
+# T2 alpha drop from Frost Goblin. One-handed frost-enchanted sword.
+# Freeze chance starts at 25% (poor) and scales up.
+# Frost DoT = half of physical damage dealt, measured against MR.
+# DoT duration and max stacks scale with rarity.
+# At max dots, a new application resets the shortest remaining dot.
+FROST_SWORD_STATS = {
+    "poor":      {"atk_min": 3,  "atk_max": 4,  "freeze_chance": 0.25, "dot_turns": 1, "max_dots": 1},
+    "normal":    {"atk_min": 4,  "atk_max": 5,  "freeze_chance": 0.30, "dot_turns": 1, "max_dots": 1},
+    "uncommon":  {"atk_min": 5,  "atk_max": 6,  "freeze_chance": 0.35, "dot_turns": 2, "max_dots": 2},
+    "rare":      {"atk_min": 6,  "atk_max": 7,  "freeze_chance": 0.40, "dot_turns": 2, "max_dots": 2},
+    "epic":      {"atk_min": 7,  "atk_max": 8,  "freeze_chance": 0.45, "dot_turns": 3, "max_dots": 2},
+    "legendary": {"atk_min": 8,  "atk_max": 9,  "freeze_chance": 0.50, "dot_turns": 3, "max_dots": 3},
+    "mythril":   {"atk_min": 9,  "atk_max": 10, "freeze_chance": 0.60, "dot_turns": 4, "max_dots": 3},
+}
+
+FROST_SWORD = Equipment(
+    name="Frost Sword",
+    slot="weapon",
+    rarity="normal",
+    tier=2,
+    atk_min=4,
+    atk_max=5,
+    defence=0,
+    max_hp=0,
+    flavour="A short blade forged from blackfrost-tempered steel. "
+            "The edge radiates a biting cold that seeps into wounds, "
+            "slowing the blood and freezing the flesh. Part of the "
+            "Winter Gear set.",
+)
+
+
+# ---------- Frost Shield — Rarity-Scaled Stats ----------
+# T3 alpha drop from Frost Duergar. First shield in the game.
+# Pure DEF piece with magic resistance. Part of the Winter Gear set.
+# DEF scales from 3 (poor) to 6 (mythril).
+# Magic resistance scales from 0 (poor) to 3 (mythril).
+# No HP bonus — consistent with merchant shields (pure DEF line).
+# Frost runes add magic resistance as the seasonal twist.
+FROST_SHIELD_STATS = {
+    "poor":      {"defence": 3, "magic_res": 0},
+    "normal":    {"defence": 3, "magic_res": 1},
+    "uncommon":  {"defence": 4, "magic_res": 1},
+    "rare":      {"defence": 4, "magic_res": 2},
+    "epic":      {"defence": 5, "magic_res": 2},
+    "legendary": {"defence": 5, "magic_res": 3},
+    "mythril":   {"defence": 6, "magic_res": 3},
+}
+
+FROST_SHIELD = Equipment(
+    name="Frost Shield",
+    slot="shield",
+    rarity="normal",
+    tier=3,
+    atk_min=0,
+    atk_max=0,
+    defence=3,
+    max_hp=0,
+    magic_res=1,
+    flavour="An ancient duergar shield etched with frost runes. "
+            "DEF +3, M.RES +1. Part of the Winter Gear set.",
+)
+
+
+# ---------- Winter Cloak — Rarity-Scaled Stats ----------
+# Bought from the Lady of Winter (everwinter vendor) for shards.
+# Cape slot — frost-woven cloak with DEF + magic resistance.
+# Completes the 4-piece Winter Gear set (Ring, Sword, Shield, Cloak).
+# DEF scales staggered like Frost Shield (2-2-3-3-4-4-5).
+# Magic resistance scales similarly (0-1-1-2-2-3-3).
+# Includes max_hp as the vendor premium — it's the buyable piece.
+WINTER_CLOAK_STATS = {
+    "poor":      {"defence": 2, "magic_res": 0, "max_hp": 3},
+    "normal":    {"defence": 2, "magic_res": 1, "max_hp": 4},
+    "uncommon":  {"defence": 3, "magic_res": 1, "max_hp": 5},
+    "rare":      {"defence": 3, "magic_res": 2, "max_hp": 6},
+    "epic":      {"defence": 4, "magic_res": 2, "max_hp": 8},
+    "legendary": {"defence": 4, "magic_res": 3, "max_hp": 10},
+    "mythril":   {"defence": 5, "magic_res": 3, "max_hp": 12},
+}
+
+WINTER_CLOAK_SHARD_COST = 15   # blackfrost shards to purchase
+
+WINTER_CLOAK = Equipment(
+    name="Winter Cloak",
+    slot="cape",
+    rarity="normal",
+    tier=2,
+    atk_min=0,
+    atk_max=0,
+    defence=2,
+    max_hp=4,
+    magic_res=1,
+    flavour="A shimmering cloak woven from threads of living frost. "
+            "DEF +2, M.RES +1, HP +4. Part of the Winter Gear set.",
+)
+
+
+# ── Winter Gear Set — 4-Piece Detection + Bonus ──
+
+WINTER_GEAR_PIECE_NAMES = {
+    "Frost Ring",
+    "Frost Sword",
+    "Frost Shield",
+    "Winter Cloak",
+}
+
+
+def winter_gear_active_pieces(warrior):
+    """Count how many Winter Gear set pieces the warrior has EQUIPPED."""
+    return sum(1 for it in warrior.equipment.values()
+               if it is not None and getattr(it, "name", "") in WINTER_GEAR_PIECE_NAMES)
+
+
+def winter_gear_full_set(warrior):
+    """True iff the full 4-piece Winter Gear set is equipped."""
+    return winter_gear_active_pieces(warrior) >= 4
+
+
+def winters_embrace_tick(warrior, enemy):
+    """
+    Frostborn passive — 'Winter's Embrace'.
+    Triggers once per player turn when ALL 4 Winter Gear pieces are equipped.
+    Drains a % of the enemy's CURRENT HP and heals the player for that amount.
+      • Regular monsters (tier < 5): 10% drain
+      • Bosses (tier >= 5):           5% drain
+    Uses current HP so returns naturally taper as the enemy weakens.
+    Minimum drain is 1 (so it always does something).
+    """
+    if not winter_gear_full_set(warrior):
+        return
+    if not warrior.is_alive() or not enemy.is_alive():
+        return
+
+    # Boss check — tier 5+ are bosses (Chimera, Patronus)
+    boss = getattr(enemy, "tier", 1) >= 5
+    rate = 0.05 if boss else 0.10
+
+    drain = max(1, int(enemy.hp * rate))
+
+    # Drain enemy
+    enemy.hp -= drain
+
+    # Heal player (capped at max HP)
+    before = warrior.hp
+    warrior.hp = min(warrior.max_hp, warrior.hp + drain)
+    healed = warrior.hp - before
+
+    if healed > 0:
+        print(wrap(
+            f"❄️ Winter's Embrace: Frost siphons {drain} HP from "
+            f"{enemy.display_name} — you recover {healed} HP."
+        ))
+    else:
+        print(wrap(
+            f"❄️ Winter's Embrace: Frost siphons {drain} HP from "
+            f"{enemy.display_name}."
+        ))
+
+
+def apply_winter_gear_set_bonus(warrior):
+    """
+    Recalculate the Winter Gear set bonus. Same remove-old /
+    apply-new pattern as Wolf-Hide, Dire Wolf, and Halloween.
+
+    Bonuses (cumulative):
+        2 pieces: +4 max HP, +1 magic_res
+        3 pieces: +4 max HP, +1 magic_res, +1 DEF
+        4 pieces: +4 max HP, +2 magic_res, +2 DEF, +1 max AP
+                  + Frostborn passive (handled in combat — TODO)
+
+    Add a call to this in apply_all_set_bonuses() in crafter.py:
+        from collectibles import apply_winter_gear_set_bonus
+        apply_winter_gear_set_bonus(warrior)
+    """
+    pieces = winter_gear_active_pieces(warrior)
+
+    new = {"max_hp": 0, "max_ap": 0, "defence": 0, "magic_res": 0}
+    if pieces >= 2:
+        new["max_hp"] += 4
+        new["magic_res"] += 1
+    if pieces >= 3:
+        new["defence"] += 1
+    if pieces >= 4:
+        new["defence"] += 1   # total +2 DEF
+        new["magic_res"] += 1  # total +2 magic_res
+        new["max_ap"] += 1
+
+    # Remove OLD bonus
+    old = getattr(warrior, "_winter_gear_bonus_applied", {
+        "max_hp": 0, "max_ap": 0, "defence": 0, "magic_res": 0
+    })
+    warrior.max_hp     -= old["max_hp"]
+    warrior.hp          = min(warrior.hp, warrior.max_hp)
+    warrior.max_ap     -= old["max_ap"]
+    warrior.ap          = min(warrior.ap, warrior.max_ap)
+    warrior.defence    -= old["defence"]
+    warrior.magic_resistance = getattr(warrior, "magic_resistance", 0) - old["magic_res"]
+
+    # Apply NEW bonus
+    warrior.max_hp     += new["max_hp"]
+    warrior.max_ap     += new["max_ap"]
+    warrior.defence    += new["defence"]
+    warrior.magic_resistance = getattr(warrior, "magic_resistance", 0) + new["magic_res"]
+
+    warrior._winter_gear_bonus_applied = new
+
+    # Title for full set
+    if pieces >= 4:
+        titles = getattr(warrior, "titles", [])
+        if "frostborn" not in titles:
+            titles.add("frostborn")
+            print("\n  ❄️🛡️ TITLE UNLOCKED: Frostborn!")
+            print("       The full Winter Gear set empowers you with Winter's Embrace!")
+    else:
+        titles = getattr(warrior, "titles", [])
+        if "frostborn" in titles:
+            titles.remove("frostborn")
+
+
+# ---------- Frost Duergar — Frost Shield Bash (Monster Special) ----------
+
+def frost_shield_bash(enemy, warrior):
+    """
+    Frost Duergar's special — Frost Shield Bash.
+    Alpha_special: guaranteed first turn, then 50% chance.
+    Costs 1 AP per use.
+
+    Two-part attack:
+      1) Physical shield bash: 8-12 damage (DEF applies normally)
+      2) Ice burst: 4-6 frost damage (ignores DEF, only magic_resistance reduces)
+      3) 50% stun chance — player loses next turn
+         Anti-chain guard: can't be stunned two turns in a row
+
+    Flavour: The duergar strikes its shield — frost runes flare ice-blue.
+    With unnatural speed it charges, slamming the frozen shield into you.
+    """
+    if enemy.ap <= 0:
+        return None
+    enemy.ap -= 1
+    b = lvl_bonus(enemy)
+
+    # Check special use odds (first turn is guaranteed by alpha_special)
+    if getattr(enemy, "rounds_in_combat", 0) > 1:
+        if random.random() >= 0.50:
+            return None  # Falls through to basic attack
+
+    # ── Physical shield bash (DEF applies) ──
+    phys_roll = random.randint(8 + b, 12 + b)
+    phys_actual = warrior.apply_defence(phys_roll, attacker=enemy)
+    warrior.hp = max(0, warrior.hp - phys_actual)
+
+    # ── Ice burst (ignores DEF, magic resistance only) ──
+    ice_roll = random.randint(4, 6)
+    mr = int(getattr(warrior, "magic_resistance", 0) or 0)
+    ice_actual = max(1, ice_roll - mr)
+    warrior.hp = max(0, warrior.hp - ice_actual)
+
+    total_dmg = phys_actual + ice_actual
+
+    print(f"\n   🛡️❄️ FROST SHIELD BASH!")
+    print(wrap(
+        f"      The duergar strikes its shield — frost runes flare "
+        f"ice-blue! With unnatural speed it charges, slamming the "
+        f"frozen shield into you!"
+    ))
+
+    # ── Stun check (50% chance, anti-chain guard) ──
+    stunned = False
+    if random.random() < 0.50:
+        if not (getattr(warrior, "turn_stop", 0) > 0
+                or getattr(warrior, "turn_stop_chain_guard", False)
+                or getattr(warrior, "post_paralyze_guard", False)):
+            apply_turn_stop(warrior, turns=1, reason="Stunned")
+            stunned = True
+
+    # ── Math breakdown + display ──
+    monster_math_breakdown(
+        enemy, warrior, phys_roll, phys_actual,
+        extra_parts=[("Ice Burst", f"{ice_actual}")],
+        tag="Frost Shield Bash"
+    )
+
+    print(wrap(
+        f"⚔️🛡️ Frost Shield Bash! [{phys_actual} physical + "
+        f"{ice_actual} ice = {total_dmg} total]"
+    ))
+
+    if mr > 0 and ice_roll > ice_actual:
+        print(f"      🔮 Magic Resistance absorbed {ice_roll - ice_actual} ice damage!")
+
+    if stunned:
+        print(wrap(f"      💫 The impact rattles your skull — STUNNED for 1 turn!"))
+    elif random.random() < 0.50:  # only show resist msg if stun was possible
+        print(wrap(f"      💫 You stagger but keep your footing!"))
+
+    show_health(warrior)
+    log(f"  [SPECIAL] Frost Shield Bash — {phys_actual} physical + {ice_actual} ice = {total_dmg} total")
+    if stunned:
+        log(f"  [STUN] Player stunned for 1 turn!")
+    return {"damage": total_dmg, "special": True}
+
+
+# ---------- Frost Goblin — Frost Slash (Monster Special) ----------
+
+def frost_slash(enemy, warrior):
+    """
+    Frost Goblin's special — Frost Slash.
+    Alpha_regular: guaranteed first turn, then chance scales by variant.
+    Costs 1 AP per use.
+
+    Two-part attack:
+      1) Physical slash (DEF applies normally)
+      2) Frost DoT = ceil(physical_dealt / 2), measured against magic_resistance
+         Duration/max dots scale by variant level:
+           Regular (lvl 1):  2 turns, max 2 dots
+           Hardened (lvl 2): 2 turns, max 2 dots
+           Veteran (lvl 3):  3 turns, max 2 dots
+           Elite (lvl 4):    3 turns, max 3 dots
+         When at max dots, new application resets the shortest remaining dot.
+
+    Freeze chance (skip player's next turn):
+      Regular: 40%, Hardened: 45%, Veteran: 55%, Elite: 70%
+      Anti-chain guard: can't freeze consecutive turns.
+
+    Special use odds (after guaranteed first turn):
+      Regular: 50%, Hardened: 55%, Veteran: 60%, Elite: 70%
+    """
+    if enemy.ap <= 0:
+        return None
+    enemy.ap -= 1
+    b = lvl_bonus(enemy)
+    lvl = int(getattr(enemy, "level", 1))
+
+    # ── Variant scaling tables ──
+    SPECIAL_ODDS   = {1: 0.50, 2: 0.55, 3: 0.60, 4: 0.70}
+    FREEZE_CHANCE  = {1: 0.40, 2: 0.45, 3: 0.55, 4: 0.70}
+    DOT_TURNS      = {1: 2,    2: 2,    3: 3,    4: 3}
+    MAX_DOTS       = {1: 2,    2: 2,    3: 2,    4: 3}
+
+    # Check special use odds (first turn is guaranteed by alpha_regular)
+    if getattr(enemy, "rounds_in_combat", 0) > 1:
+        odds = SPECIAL_ODDS.get(lvl, 0.50)
+        if random.random() >= odds:
+            return None  # Falls through to basic attack
+
+    # ── Physical slash (DEF applies) ──
+    normal_roll = random.randint(enemy.min_atk + b, enemy.max_atk + b)
+    normal_actual = warrior.apply_defence(normal_roll, attacker=enemy)
+    warrior.hp = max(0, warrior.hp - normal_actual)
+
+    print(f"\n   ❄️⚔️ FROST SLASH!")
+    print(f"      The Frost Goblin's blade trails frozen mist as it cuts!")
+
+    # ── Frost DoT setup ──
+    dot_initial = max(1, math.ceil(normal_actual / 2))
+    dot_duration = DOT_TURNS.get(lvl, 2)
+    max_dots = MAX_DOTS.get(lvl, 2)
+
+    if not hasattr(warrior, "frost_dots"):
+        warrior.frost_dots = []
+
+    cur_dots = len(warrior.frost_dots)
+    if cur_dots < max_dots:
+        # Room for a new dot — add it
+        warrior.frost_dots.append({
+            "current_dmg": dot_initial,
+            "turns_left": dot_duration,
+            "skip": True,  # skip first tick (applied same turn as hit)
+        })
+        dot_msg = f"Frost DoT applied! ({dot_initial} dmg, {dot_duration} turns)"
+        if max_dots > 1:
+            dot_msg += f" [{cur_dots + 1}/{max_dots} stacks]"
+    else:
+        # At max dots — reset the shortest remaining dot
+        shortest_idx = min(range(len(warrior.frost_dots)),
+                          key=lambda i: warrior.frost_dots[i]["turns_left"])
+        warrior.frost_dots[shortest_idx] = {
+            "current_dmg": dot_initial,
+            "turns_left": dot_duration,
+            "skip": True,
+        }
+        dot_msg = f"Frost DoT refreshed! ({dot_initial} dmg, {dot_duration} turns) [{max_dots}/{max_dots} stacks]"
+
+    # ── Freeze check ──
+    freeze_chance = FREEZE_CHANCE.get(lvl, 0.40)
+    frozen = False
+    if random.random() < freeze_chance:
+        # Anti-chain guard: can't freeze if already frozen or just unfroze
+        if not (getattr(warrior, "turn_stop", 0) > 0
+                or getattr(warrior, "turn_stop_chain_guard", False)
+                or getattr(warrior, "post_paralyze_guard", False)):
+            apply_turn_stop(warrior, turns=1, reason="Frozen")
+            frozen = True
+
+    # ── Math breakdown + display ──
+    monster_math_breakdown(
+        enemy, warrior, normal_roll, normal_actual,
+        extra_parts=[("Frost DoT", f"{dot_initial}")],
+        tag="Frost Slash"
+    )
+
+    print(wrap(
+        f"⚔️❄️ Frost Slash! [{normal_actual} physical + "
+        f"{dot_initial} frost DoT over {dot_duration} turns]"
+    ))
+    print(wrap(f"      {dot_msg}"))
+
+    if frozen:
+        print(wrap(f"      🥶 The bitter cold seizes your limbs — FROZEN for 1 turn!"))
+    elif freeze_chance > 0:
+        print(wrap(f"      ❄️ You resist the freezing cold!"))
+
+    show_health(warrior)
+    log(f"  [SPECIAL] Frost Slash — {normal_actual} physical + {dot_initial} frost DoT ({dot_duration}t)")
+    if frozen:
+        log(f"  [FREEZE] Player frozen for 1 turn!")
+    return {"damage": normal_actual, "special": True, "frost_dot": dot_initial}
+
+
+def _tick_frost_dot(warrior):
+    """
+    Tick handler for Frost Goblin's frost DoT. Called each warrior turn
+    in combat.py alongside _tick_arcane_dot.
+    Each tick: apply current_dmg (reduced by magic_resistance), then
+    decrement turns_left. Remove at 0.
+    Unlike Arcane Shot's decaying DoT, frost DoT is flat damage per tick.
+    """
+    dots = getattr(warrior, "frost_dots", [])
+    if not dots:
+        return
+
+    expired = []
+    for i, dot in enumerate(dots):
+        # Skip first tick (applied same turn as the hit)
+        if dot.get("skip"):
+            dot["skip"] = False
+            continue
+
+        tick_dmg = dot["current_dmg"]
+
+        # Magic resistance reduces frost DoT ticks
+        mr = int(getattr(warrior, "magic_resistance", 0) or 0)
+        absorbed = 0
+        if mr > 0:
+            original = tick_dmg
+            tick_dmg = max(1, tick_dmg - mr)
+            absorbed = original - tick_dmg
+
+        warrior.hp = max(0, warrior.hp - tick_dmg)
+        turns_left = dot["turns_left"] - 1
+        print(wrap(
+            f"❄️ Frost burns! [-{tick_dmg} HP] "
+            f"({turns_left} turn{'s' if turns_left != 1 else ''} remaining)"
+        ))
+        if absorbed > 0:
+            print(f"      🔮 Magic Resistance absorbed {absorbed} damage!")
+
+        dot["turns_left"] -= 1
+        if dot["turns_left"] <= 0:
+            expired.append(i)
+
+    # Remove expired dots (reverse order so indices stay valid)
+    for i in reversed(expired):
+        dots.pop(i)
+        print(wrap(f"❄️ The frost fades from your body."))
+
+    if expired:
+        log(f"  [DOT] Frost DoT expired ({len(expired)} stack{'s' if len(expired) != 1 else ''})")
+
+
+class Frost_Goblin(Monster):
+    """
+    Tier 2 Alpha Winter Solstice monster (December only) — Year 1 Dark Folklore.
+    A goblin corrupted by blackfrost, wielding a frost-enchanted blade.
+    Smaller than a hobgoblin but faster and more vicious. The blackfrost
+    has turned its skin pale blue and its eyes an empty white. It attacks
+    with reckless speed, leaving trails of frozen mist with every swing.
+
+    Alpha_regular: guaranteed Frost Slash first turn, 50% after (scales
+    up to 70% at Elite variant).
+
+    Stats: HP 24, ATK 4-7, DEF 3, AP 3, XP 23
+    Drops: Frost Sword (weapon, freeze + frost DoT — part of Winter Gear set)
+    """
+    def __init__(self):
+        super().__init__(
+            name="Frost Goblin",
+            hp=24,
+            min_atk=4,
+            max_atk=7,
+            gold=0,
+            xp=23,
+            essence=["frost goblin essence"],
+            defence=3,
+            ap=3
+        )
+        self.loot_drop = "frost_sword"
+        self.special_move = frost_slash
+        self.alpha_regular = True
+
+
+WINTER_SOLSTICE_DROPS = {
+    "Frost Sprite": FROST_RING,
+    "Frost Goblin": FROST_SWORD,
+    "Frost Duergar": FROST_SHIELD,
+}
+
+
+def roll_winter_solstice_drop(hero, defeated_monster_name,
+                              monster_level=1, round_num=0):
+    """
+    Called after defeating a Winter Solstice monster. Checks if their
+    unique gear drops. Each piece drops once per run.
+    Drop chances: T1 Frost Ring: 100%, T2 Frost Sword: 100%,
+                  T3 Frost Shield: 100%
+    Rarity determined by roll_rarity() from equipment.py.
+    monster_level & round_num feed into roll_rarity so difficulty
+    and progression affect seasonal rarity the same as regular loot.
+    Returns Equipment instance if dropped, None otherwise.
+    """
+    import copy
+    from equipment import roll_rarity
+
+    drop_chances = {
+        "Frost Sprite": 1.00,
+        "Frost Goblin": 1.00,
+        "Frost Duergar": 1.00,
+    }
+
+    equip = WINTER_SOLSTICE_DROPS.get(defeated_monster_name)
+    if equip is None:
+        return None
+
+    chance = drop_chances.get(defeated_monster_name, 0.0)
+
+    if random.random() < chance:
+        dropped = copy.deepcopy(equip)
+        rarity = roll_rarity(monster_level=monster_level,
+                             round_num=round_num)
+        dropped.rarity = rarity
+
+        if dropped.name == "Frost Ring":
+            stats = FROST_RING_STATS.get(rarity, FROST_RING_STATS["normal"])
+            dropped.max_charges  = stats["capacity"]
+            dropped.charges      = stats["start"]
+            dropped.ring_min_dmg = stats["min_dmg"]
+            dropped.ring_max_dmg = stats["max_dmg"]
+            dropped.refill_ap    = stats["refill_ap"]
+            dropped.flavour = (
+                f"A pale blue ring humming with frost magic. "
+                f"Charges: {stats['start']}/{stats['capacity']}, "
+                f"Ice Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg. "
+                f"Refill: 1 AP = 2 charges."
+            )
+
+        elif dropped.name == "Frost Sword":
+            stats = FROST_SWORD_STATS.get(rarity, FROST_SWORD_STATS["normal"])
+            dropped.atk_min       = stats["atk_min"]
+            dropped.atk_max       = stats["atk_max"]
+            dropped.freeze_chance = stats["freeze_chance"]
+            dropped.frost_dot_turns = stats["dot_turns"]
+            dropped.frost_max_dots  = stats["max_dots"]
+            # Build flavour based on unlocked mechanics
+            parts = [f"ATK {stats['atk_min']}-{stats['atk_max']}"]
+            parts.append(f"{int(stats['freeze_chance']*100)}% Freeze")
+            parts.append(f"Frost DoT {stats['dot_turns']}t")
+            if stats["max_dots"] > 1:
+                parts.append(f"Max {stats['max_dots']} stacks")
+            dropped.flavour = (
+                f"A blade forged from blackfrost-tempered steel. "
+                f"{'. '.join(parts)}. Part of the Winter Gear set."
+            )
+
+        elif dropped.name == "Frost Shield":
+            stats = FROST_SHIELD_STATS.get(rarity, FROST_SHIELD_STATS["normal"])
+            dropped.defence   = stats["defence"]
+            dropped.magic_res = stats["magic_res"]
+            dropped.flavour = (
+                f"An ancient duergar shield etched with frost runes. "
+                f"DEF +{stats['defence']}, M.RES +{stats['magic_res']}. "
+                f"Part of the Winter Gear set."
+            )
+
+        print(f"\n   ❄️ WINTER SOLSTICE DROP: {dropped.name} ({rarity.title()})!")
+        print(f"      \"{dropped.flavour}\"")
+
+        record_collectable_found(dropped.name.lower().replace(" ", "_"))
+        return dropped
+
+    return None
+
+
+# ---------- Frost Sprite — Ice Bolt (Monster Special) ----------
+
+def ice_bolt(enemy, warrior):
+    """
+    Frost Sprite's special — Ice Bolt.
+    Pure magic damage ignoring DEF. Only reduced by magic_resistance.
+    Costs 1 AP. Fires every turn while AP > 0.
+    Damage: 5-7 per bolt (base tier), AP cost: 1
+    """
+    if enemy.ap < 1:
+        return None
+    enemy.ap -= 1
+    raw_dmg = random.randint(5, 7)
+    mr = int(getattr(warrior, "magic_resistance", 0) or 0)
+    actual = max(1, raw_dmg - mr)
+    warrior.hp = max(0, warrior.hp - actual)
+    print(f"\n   ❄️✨ ICE BOLT!")
+    print(f"      The Frost Sprite hurls a shard of crystallized cold!")
+    print(f"      {actual} magic damage! (HP: {warrior.hp}/{warrior.max_hp})")
+    if mr > 0:
+        print(f"      (Magic Resistance absorbed {min(mr, raw_dmg - 1)} damage)")
+    log(f"  [SPECIAL] Ice Bolt — {actual} magic damage")
+    return {"damage": actual, "special": True, "magic": True}
+
+
+class Frost_Sprite(Monster):
+    """
+    Tier 1 Alpha Winter Solstice monster (December only).
+    Glass cannon ambush predator. Always strikes first.
+    Stats: HP 5, ATK 1-3, DEF 0, AP 2, XP 10
+    Drops: Frost Ring (charge-based Ice Bolt accessory)
+    """
+    def __init__(self):
+        super().__init__(
+            name="Frost Sprite",
+            hp=5, min_atk=1, max_atk=3, gold=0, xp=10,
+            essence=["frost sprite essence"], defence=0, ap=2
+        )
+        self.loot_drop = "frost_ring"
+        self.special_move = ice_bolt
+        self.always_first = True
+        self.special_always = True   # 100% special usage until AP gone
+
+
+class Frost_Duergar(Monster):
+    """
+    Tier 3 Alpha Winter Solstice monster (December only) — Year 1 Dark Folklore.
+    An ancient duergar warrior wielding a rune-etched frost shield.
+    Tanky bruiser — highest DEF in the tier, weak basic attack but
+    devastating Frost Shield Bash that deals physical + ice damage
+    with a 50% stun chance.
+
+    Alpha_special: guaranteed Frost Shield Bash first turn, 50% after.
+
+    Stats: HP 35, ATK 4-6, DEF 6, AP 3, XP 35
+    Drops: Frost Shield (first shield in the game — DEF + magic_res,
+           part of Winter Gear set)
+    """
+    def __init__(self):
+        super().__init__(
+            name="Frost Duergar",
+            hp=35,
+            min_atk=4,
+            max_atk=6,
+            gold=0,
+            xp=35,
+            essence=["frost duergar essence"],
+            defence=6,
+            ap=3
+        )
+        self.loot_drop = "frost_shield"
+        self.special_move = frost_shield_bash
+        self.alpha_special = True
+
+
+# ============================================================
 # 🔌 SEASONAL MONSTER INJECTION
 # ============================================================
 # Call inject_seasonal_monsters() from monsters.py AFTER
@@ -1663,16 +2459,22 @@ SEASONAL_MONSTERS = [
     (The_Trickster,           2, "halloween"),   # Tier 2 (weight 2)
     (Female_Werewolf,         3, "halloween"),   # Tier 3 (weight 3)
 
-    # Winter Solstice (December)
-    (Elf_On_A_Shelf,          1, "winter_solstice"),   # Tier 1 (weight 1)
-    (Mutated_Gingerbread_Man, 2, "winter_solstice"),   # Tier 2 (weight 2)
-    (Killer_Frosty,           3, "winter_solstice"),   # Tier 3 (weight 3)
+    # Winter Solstice (December) — Year 1: Dark Folklore
+    # Year 1 uses Frost Sprite as T1; T2/T3 folklore monsters TBD.
+    # Modern set (Elf/Gingerbread/Frosty) kept for future years.
+    (Frost_Sprite,            1, "winter_solstice"),   # Tier 1 (weight 1) — Year 1
+    (Frost_Goblin,            2, "winter_solstice"),   # Tier 2 (weight 2) — Year 1
+    (Frost_Duergar,           3, "winter_solstice"),   # Tier 3 (weight 3) — Year 1
+    # v0.8.12: Commented out — built but not fine-tuned for Year 1.
+    # (Mutated_Gingerbread_Man, 2, "winter_solstice"),   # Tier 2 (weight 2) — placeholder until folklore T2
+    # (Killer_Frosty,           3, "winter_solstice"),   # Tier 3 (weight 3) — placeholder until folklore T3
 ]
 
 # Seasonal Tier 4 bosses: (class, weight, season_tag)
 SEASONAL_BOSSES = [
     (Headless_Horseman, 3, "halloween"),        # October
-    (Krampus,           3, "winter_solstice"),   # December
+    # v0.8.12: Commented out — built but not fine-tuned for Year 1.
+    # (Krampus,           3, "winter_solstice"),   # December
 ]
 
 
@@ -1713,9 +2515,11 @@ def is_seasonal_monster(monster):
         # Halloween
         "Animated Jack O'Lantern", "The Trickster",
         "Female Werewolf", "Headless Horseman",
-        # Winter Solstice
+        # Winter Solstice (modern set)
         "Elf on a Shelf", "Mutated Gingerbread Man",
         "Killer Frosty", "Krampus",
+        # Winter Solstice (Year 1 — Dark Folklore)
+        "Frost Sprite",
     }
     return monster.name in seasonal_names
 
@@ -1849,6 +2653,18 @@ COLLECTIONS = {
         ],
         "multiplier": 0.25,
         "description": "Defeated all 4 Winter Solstice monsters.",
+    },
+    "winter_gear": {
+        "name":       "Frostborn",
+        "icon":       "❄️",
+        "pieces":     [
+            "frost_ring",
+            "frost_sword",
+            "frost_shield",
+            "winter_cloak",
+        ],
+        "multiplier": 0.25,
+        "description": "Collected all 4 Winter Gear set pieces.",
     },
 }
 
@@ -2715,6 +3531,10 @@ def halloween_vendor_scene(warrior, first_visit=True):
         continue_text()
 
     # ── Main shop menu loop ──
+    # v0.8.05: track whether player actually bought anything for exit dialogue
+    starting_gold = warrior.gold
+    starting_candy = warrior.halloween_candy
+
     while True:
         clear_screen()
         print("=" * 52)
@@ -2732,10 +3552,18 @@ def halloween_vendor_scene(warrior, first_visit=True):
 
         if choice == "0" or choice == "":
             print()
-            print(wrap(
-                "\"You walk away from DARKNESS INCARNATE? "
-                "You will regret this... probably.\""
-            ))
+            bought = (warrior.gold != starting_gold or
+                      warrior.halloween_candy != starting_candy)
+            if bought:
+                print(wrap(
+                    "\"I knew you recognized greatness. "
+                    "You will be back, adventurer.\""
+                ))
+            else:
+                print(wrap(
+                    "\"You walk away from DARKNESS INCARNATE? "
+                    "You will regret this... probably.\""
+                ))
             print()
             input("  Press Enter...")
             return
@@ -2820,6 +3648,791 @@ def _tom_browse_wares(warrior):
             print("  Invalid choice.")
             input("  Press Enter...")
 
+# ── Blackfrost Shard Upgrade Costs (winter gear) ─────────────
+SHARD_UPGRADE_COSTS = {
+    # current_rarity → shard cost to upgrade one tier
+    "poor":      3,
+    "normal":    5,
+    "uncommon":  8,
+    "rare":      12,
+    "epic":      18,
+    "legendary": 25,
+    # mythril cannot be upgraded further
+}
+
+UPGRADEABLE_WINTER_NAMES = {"Frost Ring", "Frost Sword", "Frost Shield", "Winter Cloak", "Ring of Blizzard"}
+
+# Rarity credit toward learning Frost Bolt (trade-in value of the ring)
+RARITY_SHARD_CREDIT = {
+    "poor": 1, "normal": 2, "uncommon": 3, "rare": 4,
+    "epic": 5, "legendary": 6, "mythril": 7,
+}
+# v0.8.10: Shard costs for ranking up Frost Bolt at the Lady's shop.
+# R1 is learned via the skill tree (1 SP). R2-R5 require shards here.
+FROST_BOLT_SHARD_COSTS = {2: 2, 3: 3, 4: 4, 5: 5}   # rank -> shards needed
+
+
+def _lady_rank_up_frost_bolt(warrior):
+    """
+    v0.8.10: The Lady of Winter ranks up Frost Bolt using Blackfrost Shards.
+    R1 is purchased in the skill tree (1 SP with Frost Ring equipped).
+    R2-R5 are purchased here with shards (2/3/4/5).
+    """
+    fb_rank = warrior.skill_ranks.get("frost_bolt", 0)
+
+    # Not yet learned — tell them to visit the skill tree
+    if not getattr(warrior, "frost_bolt_learned", False) or fb_rank < 1:
+        print()
+        print(wrap(
+            "\"You have not yet unlocked Frost Bolt, blessed one. "
+            "Equip your Frost Ring and visit the skill tree — "
+            "spend one skill point, and the spell shall be yours.\""
+        ))
+        input("\n  Press Enter...")
+        return
+
+    # Already maxed
+    if fb_rank >= 5:
+        print()
+        print(wrap(
+            "\"Your Frost Bolt has reached its zenith, blessed one. "
+            "There is nothing more I can teach you.\""
+        ))
+        input("\n  Press Enter...")
+        return
+
+    next_rank = fb_rank + 1
+    shard_cost = FROST_BOLT_SHARD_COSTS[next_rank]
+
+    clear_screen()
+    print("=" * 52)
+    print(f"  ❄️🔮 Rank Up Frost Bolt")
+    print(f"  💎 Blackfrost Shards: {warrior.blackfrost_shards}")
+    print("=" * 52)
+    print()
+    print(wrap(
+        f"\"Your Frost Bolt hums at Rank {fb_rank}. I can deepen "
+        f"its power — but the blackfrost demands its due.\""
+    ))
+    print()
+    print(f"  Current Rank:   {fb_rank}")
+    print(f"  Next Rank:      {next_rank}")
+    print(f"  Shard Cost:     {shard_cost} Blackfrost Shards")
+    print(f"  You have:       {warrior.blackfrost_shards} shards")
+    print()
+
+    if warrior.blackfrost_shards < shard_cost:
+        print(wrap(
+            f"\"You need {shard_cost - warrior.blackfrost_shards} more "
+            f"Blackfrost Shards, blessed one. The creatures of winter "
+            f"carry them.\""
+        ))
+        input("\n  Press Enter...")
+        return
+
+    confirm = input(f"  Spend {shard_cost} shards to rank Frost Bolt to R{next_rank}? (y/n): ").strip().lower()
+    if confirm != "y":
+        print(wrap("\n\"Take your time, blessed one. I am patient as the winter is long.\""))
+        input("\n  Press Enter...")
+        return
+
+    # ── Spend shards and rank up ──
+    warrior.blackfrost_shards -= shard_cost
+    warrior.skill_ranks["frost_bolt"] = next_rank
+
+    print()
+    print(wrap(
+        f"The Lady closes her eyes and breathes frost into the air. "
+        f"The cold around you intensifies, sharpens. Your Frost Bolt "
+        f"surges with new depth."
+    ))
+    space()
+    print(f"  ❄️🔮 Frost Bolt upgraded to Rank {next_rank}!")
+    if next_rank == 5:
+        print("  ⭐ CAPSTONE: 25% chance to deal DOUBLE damage!")
+    print()
+    print(wrap(
+        f"\"The frost answers more fiercely now. Use it well.\""
+    ))
+    input("\n  Press Enter...")
+
+
+def _lady_upgrade_winter_gear(warrior):
+    """Let the player spend Blackfrost Shards to raise rarity of winter gear."""
+    from equipment import RARITY_ORDER
+
+    while True:
+        clear_screen()
+        print("=" * 52)
+        print(f"  ❄️ Everwinter Forge — Upgrade Winter Gear")
+        print(f"  💎 Blackfrost Shards: {warrior.blackfrost_shards}")
+        print("=" * 52)
+        print()
+        print(wrap(
+            "\"Bring me your winter treasures and enough blackfrost. "
+            "I shall reshape them into something... more.\""
+        ))
+        print()
+
+        # Gather upgradeable items from inventory + equipped
+        candidates = []
+        for item in warrior.inventory:
+            if getattr(item, "name", "") in UPGRADEABLE_WINTER_NAMES:
+                r_idx = RARITY_ORDER.index(item.rarity) if item.rarity in RARITY_ORDER else -1
+                if r_idx < len(RARITY_ORDER) - 1:  # not already mythril
+                    candidates.append(("bag", item))
+
+        for slot_name, item in warrior.equipment.items():
+            if item is not None and getattr(item, "name", "") in UPGRADEABLE_WINTER_NAMES:
+                r_idx = RARITY_ORDER.index(item.rarity) if item.rarity in RARITY_ORDER else -1
+                if r_idx < len(RARITY_ORDER) - 1:
+                    candidates.append(("equipped", item))
+
+        if not candidates:
+            print("  You have no winter gear that can be upgraded.")
+            input("\n  Press Enter...")
+            return
+
+        for i, (loc, item) in enumerate(candidates, 1):
+            cost = SHARD_UPGRADE_COSTS.get(item.rarity, 99)
+            next_rarity = RARITY_ORDER[RARITY_ORDER.index(item.rarity) + 1]
+            tag = " (equipped)" if loc == "equipped" else ""
+            print(f"  {i}) {item.name} [{item.rarity.title()} → {next_rarity.title()}]"
+                  f"  ({cost} shards){tag}")
+
+        print(f"  0) Back")
+        print()
+
+        choice = input("  > ").strip()
+        if choice == "0" or choice == "":
+            return
+
+        try:
+            idx = int(choice) - 1
+            loc, item = candidates[idx]
+        except (ValueError, IndexError):
+            print("  Invalid choice.")
+            input("  Press Enter...")
+            continue
+
+        cost = SHARD_UPGRADE_COSTS.get(item.rarity, 99)
+        if warrior.blackfrost_shards < cost:
+            print(f"\n  \"Not enough shards, blessed one. I need {cost}.\"")
+            input("  Press Enter...")
+            continue
+
+        next_rarity = RARITY_ORDER[RARITY_ORDER.index(item.rarity) + 1]
+        confirm = input(
+            f"\n  Upgrade {item.name} to {next_rarity.title()} for {cost} shards? (y/n): "
+        ).strip().lower()
+        if confirm != "y":
+            continue
+
+        warrior.blackfrost_shards -= cost
+
+        # Rebuild stats at the new rarity
+        if item.name == "Frost Ring":
+            stats = FROST_RING_STATS[next_rarity]
+            item.rarity = next_rarity
+            item.max_charges = stats["capacity"]
+            item.charges = stats["start"]
+            item.ring_min_dmg = stats["min_dmg"]
+            item.ring_max_dmg = stats["max_dmg"]
+            item.refill_ap = stats["refill_ap"]
+
+        elif item.name == "Frost Sword":
+            stats = FROST_SWORD_STATS[next_rarity]
+            item.rarity = next_rarity
+            item.atk_min = stats["atk_min"]
+            item.atk_max = stats["atk_max"]
+            item.proc_chance = stats["freeze_chance"]
+            item.element_turns = stats["dot_turns"]
+            item.element_max_dots = stats["max_dots"]
+
+        elif item.name == "Frost Shield":
+            old_def = item.defence
+            old_mr = getattr(item, "magic_res", 0)
+            stats = FROST_SHIELD_STATS[next_rarity]
+            item.rarity = next_rarity
+            item.defence = stats["defence"]
+            item.magic_res = stats["magic_res"]
+            # Update warrior stats if equipped
+            if loc == "equipped":
+                warrior.defence += (stats["defence"] - old_def)
+                warrior.magic_resistance = getattr(warrior, "magic_resistance", 0) + (stats["magic_res"] - old_mr)
+            item.flavour = (
+                f"An ancient duergar shield etched with frost runes. "
+                f"DEF +{stats['defence']}, M.RES +{stats['magic_res']}. "
+                f"Part of the Winter Gear set."
+            )
+
+        elif item.name == "Winter Cloak":
+            old_def = item.defence
+            old_mr = getattr(item, "magic_res", 0)
+            old_hp = getattr(item, "max_hp", 0)
+            stats = WINTER_CLOAK_STATS[next_rarity]
+            item.rarity = next_rarity
+            item.defence = stats["defence"]
+            item.magic_res = stats["magic_res"]
+            item.max_hp = stats["max_hp"]
+            # Update warrior stats if equipped
+            if loc == "equipped":
+                warrior.defence += (stats["defence"] - old_def)
+                warrior.magic_resistance = getattr(warrior, "magic_resistance", 0) + (stats["magic_res"] - old_mr)
+                hp_diff = stats["max_hp"] - old_hp
+                warrior.max_hp += hp_diff
+                warrior.hp += hp_diff
+            item.flavour = (
+                f"A shimmering cloak woven from threads of living frost. "
+                f"DEF +{stats['defence']}, M.RES +{stats['magic_res']}, "
+                f"HP +{stats['max_hp']}. Part of the Winter Gear set."
+            )
+
+        elif item.name == "Ring of Blizzard":
+            stats = RING_OF_BLIZZARD_STATS[next_rarity]
+            item.rarity = next_rarity
+            item.max_charges  = stats["capacity"]
+            item.charges      = stats["start"]
+            item.ring_min_dmg = stats["min_dmg"]
+            item.ring_max_dmg = stats["max_dmg"]
+            item.flavour = (
+                f"A dark ring crackling with the fury of a winter storm. "
+                f"Blizzard Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg, "
+                f"{stats['capacity']} charges. No refill."
+            )
+
+        print(f"\n  ❄️✨ {item.name} upgraded to {next_rarity.title()}!")
+        print(f"  💎 Remaining shards: {warrior.blackfrost_shards}")
+        input("  Press Enter...")
+
+
+def _lady_shard_exchange(warrior):
+    """10 gold ↔ 1 Blackfrost Shard exchange at the Lady's stall."""
+    while True:
+        print()
+        print("=" * 52)
+        print(f"  💎 Shard Exchange   |   Gold: {warrior.gold}g   Shards: {warrior.blackfrost_shards}")
+        print("=" * 52)
+        print()
+        print(wrap(
+            "\"Gold holds no meaning in the Everwinter. But I understand "
+            "mortals value it. Ten gold for one shard of blackfrost. "
+            "Or I shall return your shards to gold — the exchange is fair.\""
+        ))
+        print()
+        print(f"  1) Buy shards   (10g → 1 shard)")
+        print(f"  2) Sell shards  (1 shard → 10g)")
+        print(f"  0) Back")
+        print()
+        choice = input("  > ").strip()
+
+        if choice == "0" or choice == "":
+            return
+
+        if choice == "1":
+            if warrior.gold < 10:
+                print("\n  \"You lack the gold, blessed one.\"")
+                input("  Press Enter...")
+                continue
+            warrior.gold -= 10
+            warrior.blackfrost_shards += 1
+            print(f"\n  💎 +1 shard! Gold: {warrior.gold}g  Shards: {warrior.blackfrost_shards}")
+            input("  Press Enter...")
+
+        elif choice == "2":
+            if warrior.blackfrost_shards < 1:
+                print("\n  \"You carry no shards to offer.\"")
+                input("  Press Enter...")
+                continue
+            warrior.blackfrost_shards -= 1
+            warrior.gold += 10
+            print(f"\n  🪙 +10 gold! Gold: {warrior.gold}g  Shards: {warrior.blackfrost_shards}")
+            input("  Press Enter...")
+
+
+def _lady_buy_winter_cloak(warrior):
+    """Buy a Winter Cloak from the Lady of Winter for shards."""
+    clear_screen()
+    print("=" * 52)
+    print(f"  ❄️ Buy Winter Cloak")
+    print(f"  💎 Shards: {warrior.blackfrost_shards}")
+    print("=" * 52)
+    print()
+
+    # Check if already owned (equipped or in inventory check)
+    for slot, item in warrior.equipment.items():
+        if item is not None and getattr(item, "name", "") == "Winter Cloak":
+            print(wrap(
+                "\"You already wear frost-woven threads, blessed one. "
+                "I cannot offer another. Perhaps you'd like to "
+                "upgrade the one you have?\""
+            ))
+            print()
+            input("  Press Enter...")
+            return
+
+    cost = WINTER_CLOAK_SHARD_COST
+    stats = WINTER_CLOAK_STATS["normal"]
+
+    print(wrap(
+        "\"This cloak was woven from threads of living frost — "
+        "each strand pulled from the breath of winter itself. "
+        "It will shield you from harm and dull the sting of magic.\""
+    ))
+    print()
+    print(f"  ❄️ Winter Cloak (Normal)")
+    print(f"     DEF +{stats['defence']}  |  M.RES +{stats['magic_res']}  |  HP +{stats['max_hp']}")
+    print(f"     Part of the Winter Gear set (4 pieces)")
+    print()
+    print(f"  Cost: {cost} blackfrost shards")
+    print()
+
+    if warrior.blackfrost_shards < cost:
+        print(f"  \"You need {cost} shards, blessed one. You carry only "
+              f"{warrior.blackfrost_shards}.\"")
+        print()
+        input("  Press Enter...")
+        return
+
+    confirm = input(f"  Buy Winter Cloak for {cost} shards? (y/n): ").strip().lower()
+    if confirm != "y":
+        print("\n  \"The cold will wait for you.\"")
+        input("  Press Enter...")
+        return
+
+    warrior.blackfrost_shards -= cost
+
+    cloak = Equipment(
+        name="Winter Cloak",
+        slot="cape",
+        rarity="normal",
+        tier=2,
+        atk_min=0,
+        atk_max=0,
+        defence=stats["defence"],
+        max_hp=stats["max_hp"],
+        magic_res=stats["magic_res"],
+        flavour="A shimmering cloak woven from threads of living frost. "
+                f"DEF +{stats['defence']}, M.RES +{stats['magic_res']}, "
+                f"HP +{stats['max_hp']}. Part of the Winter Gear set.",
+    )
+
+    # Equip directly to cape slot
+    old = warrior.equipment.get("cape")
+    warrior.equipment["cape"] = cloak
+
+    # Apply HP bonus
+    warrior.max_hp += stats["max_hp"]
+    warrior.hp += stats["max_hp"]
+
+    print()
+    print(f"  ❄️ Winter Cloak equipped!")
+    print(f"     DEF +{stats['defence']}  |  M.RES +{stats['magic_res']}  |  HP +{stats['max_hp']}")
+    if old is not None:
+        print(f"     (Replaced: {old.name})")
+    print(f"  💎 Shards remaining: {warrior.blackfrost_shards}")
+    print()
+
+    # Track discovery for collections
+    record_collectable_found("winter_cloak")
+
+    # Recalc set bonuses
+    from crafter import apply_all_set_bonuses
+    apply_all_set_bonuses(warrior)
+
+    # Check for full set
+    if winter_gear_full_set(warrior):
+        print()
+        print(f"  ❄️✨ WINTER GEAR SET COMPLETE! ❄️✨")
+        print(f"     The frost resonates through all four pieces...")
+        print(f"     SET BONUS: +4 HP, +2 DEF, +2 M.RES, +1 AP")
+        print()
+
+    input("  Press Enter...")
+
+
+def _lady_buy_ring_of_blizzard(warrior):
+    """Buy a Ring of Blizzard from the Lady of Winter for shards."""
+    clear_screen()
+    print("=" * 52)
+    print(f"  🌨️ Buy Ring of Blizzard")
+    print(f"  💎 Shards: {warrior.blackfrost_shards}")
+    print("=" * 52)
+    print()
+
+    # Check if already owned (equipped or in inventory)
+    for slot, item in warrior.equipment.items():
+        if item is not None and getattr(item, "name", "") == "Ring of Blizzard":
+            print(wrap(
+                "\"You already carry the storm's fury, blessed one. "
+                "One is all any mortal can bear. Perhaps you'd like to "
+                "upgrade the one you have?\""
+            ))
+            print()
+            input("  Press Enter...")
+            return
+    for item in warrior.inventory:
+        if getattr(item, "name", "") == "Ring of Blizzard":
+            print(wrap(
+                "\"You already carry the storm's fury, blessed one. "
+                "Equip it and feel its power.\""
+            ))
+            print()
+            input("  Press Enter...")
+            return
+
+    cost = RING_OF_BLIZZARD_SHARD_COST
+    stats = RING_OF_BLIZZARD_STATS["normal"]
+
+    print(wrap(
+        "\"This ring was forged in the heart of the longest blizzard "
+        "Teraa has ever known. Three bolts of arctic annihilation — "
+        "once spent, the storm sleeps until the next battle.\""
+    ))
+    print()
+    print(f"  🌨️ Ring of Blizzard (Normal)")
+    print(f"     Blizzard Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg")
+    print(f"     Charges: {stats['capacity']}  |  No refill")
+    print()
+    print(f"  Cost: {cost} blackfrost shards")
+    print()
+
+    if warrior.blackfrost_shards < cost:
+        print(f"  \"You need {cost} shards, blessed one. You carry only "
+              f"{warrior.blackfrost_shards}.\"")
+        print()
+        input("  Press Enter...")
+        return
+
+    confirm = input(f"  Buy Ring of Blizzard for {cost} shards? (y/n): ").strip().lower()
+    if confirm != "y":
+        print("\n  \"The storm will wait.\"")
+        input("  Press Enter...")
+        return
+
+    warrior.blackfrost_shards -= cost
+
+    ring = Equipment(
+        name="Ring of Blizzard",
+        slot="ring",
+        rarity="normal",
+        tier=3,
+        atk_min=0,
+        atk_max=0,
+        defence=0,
+        max_hp=0,
+        max_charges=stats["capacity"],
+        ring_min_dmg=stats["min_dmg"],
+        ring_max_dmg=stats["max_dmg"],
+        refill_ap=0,
+        flavour=f"A dark ring crackling with the fury of a winter storm. "
+                f"Blizzard Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg, "
+                f"{stats['capacity']} charges. No refill.",
+    )
+    ring.charges = stats["start"]
+
+    # Try to equip directly to a free finger slot
+    from equipment import equip_item
+    equip_item(warrior, ring)
+
+    print()
+    print(f"  🌨️ Ring of Blizzard acquired!")
+    print(f"     Blizzard Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg")
+    print(f"     {stats['capacity']} charges per battle — no refill!")
+    print(f"  💎 Shards remaining: {warrior.blackfrost_shards}")
+    print()
+
+    input("  Press Enter...")
+
+
+def _lady_buy_frost_potion(warrior):
+    """Buy a Potion of Frost from the Lady of Winter."""
+    cost = FROST_POTION_SHARD_COST
+    if warrior.blackfrost_shards < cost:
+        print(f"\n  ❄️ \"You need {cost} Blackfrost Shards for a Potion of Frost.\"")
+        print(f"     You have: {warrior.blackfrost_shards}")
+        input("  Press Enter...")
+        return
+
+    warrior.blackfrost_shards -= cost
+    warrior.potions["frost_potion"] = warrior.potions.get("frost_potion", 0) + 1
+    count = warrior.potions["frost_potion"]
+
+    print()
+    print(wrap(
+        "  The Lady produces a vial of shimmering blue liquid. "
+        "\"Pour this upon your blade before battle. The frost will "
+        "bite with every swing — but it does not last forever.\""
+    ))
+    print()
+    print(f"  ❄️🧪 Potion of Frost acquired! (You now have {count})")
+    print(f"     +3 ice damage per weapon hit for one fight")
+    print(f"     3 charges (2 against bosses)")
+    print(f"  💎 Shards remaining: {warrior.blackfrost_shards}")
+    print()
+    input("  Press Enter...")
+
+
+def _lady_buy_ye_olde_nog(warrior):
+    """Buy a Ye Ole Nog from the Lady of Winter."""
+    cost = YE_OLDE_NOG_SHARD_COST
+    if warrior.blackfrost_shards < cost:
+        print(f"\n  🍺 \"You need {cost} Blackfrost Shards for a Ye Ole Nog.\"")
+        print(f"     You have: {warrior.blackfrost_shards}")
+        input("  Press Enter...")
+        return
+
+    warrior.blackfrost_shards -= cost
+    warrior.potions["ye_olde_nog"] = warrior.potions.get("ye_olde_nog", 0) + 1
+    count = warrior.potions["ye_olde_nog"]
+
+    print()
+    print(wrap(
+        "  The Lady uncorks a thick bottle. The scent of spiced nog "
+        "fills the air — cinnamon, nutmeg, and something ancient. "
+        "\"One sip and your body will remember what it is to be whole.\""
+    ))
+    print()
+    print(f"  🍺 Ye Ole Nog acquired! (You now have {count})")
+    print(f"     Full HP + Full AP + Clears ALL ailments")
+    print(f"  💎 Shards remaining: {warrior.blackfrost_shards}")
+    print()
+    input("  Press Enter...")
+
+
+def _lady_buy_hot_cocoa(warrior):
+    """Buy a Hot Cocoa from the Lady of Winter."""
+    cost = HOT_COCOA_SHARD_COST
+    if warrior.blackfrost_shards < cost:
+        print(f"\n  ☕ \"A warm cup requires {cost} Blackfrost Shards.\"")
+        print(f"     You have: {warrior.blackfrost_shards}")
+        input("  Press Enter...")
+        return
+
+    warrior.blackfrost_shards -= cost
+    warrior.potions["hot_cocoa"] = warrior.potions.get("hot_cocoa", 0) + 1
+    count = warrior.potions["hot_cocoa"]
+
+    print()
+    print(wrap(
+        "  The Lady conjures a steaming mug from thin air. The scent "
+        "of rich chocolate and cinnamon curls through the cold. "
+        "\"Warmth against the frost. Drink when the chill bites deepest.\""
+    ))
+    print()
+    print(f"  ☕ Hot Cocoa acquired! (You now have {count})")
+    print(f"     50% HP + 50% AP + clears frost DoTs")
+    print(f"  💎 Shards remaining: {warrior.blackfrost_shards}")
+    print()
+    input("  Press Enter...")
+
+
+def _lady_buy_solstice_present(warrior):
+    """Buy a Solstice Present from the Lady of Winter."""
+    cost = SOLSTICE_PRESENT_SHARD_COST
+    if warrior.blackfrost_shards < cost:
+        print(f"\n  🎁 \"A gift such as this requires {cost} Blackfrost Shards.\"")
+        print(f"     You have: {warrior.blackfrost_shards}")
+        input("  Press Enter...")
+        return
+
+    warrior.blackfrost_shards -= cost
+    warrior.potions["solstice_present"] = warrior.potions.get("solstice_present", 0) + 1
+    count = warrior.potions["solstice_present"]
+
+    print()
+    print(wrap(
+        "  The Lady of Winter produces a small, frost-covered box tied "
+        "with a silver ribbon. It hums with quiet power."
+    ))
+    space()
+    print(wrap(
+        "  \"A gift from Winter herself. Open it when you are ready, "
+        "and her blessing will find you.\""
+    ))
+    print()
+    print(f"  🎁 Solstice Present acquired! (You now have {count})")
+    print(f"     Open for +1 random stat buff + 1 random specialization")
+    print(f"     (20% bonus chance for +1 Magic Resistance)")
+    print(f"  💎 Shards remaining: {warrior.blackfrost_shards}")
+    print()
+    input("  Press Enter...")
+
+
+def everwinter_vendor_scene(warrior, first_visit=True):
+    """
+    The Lady of Winter — the Winter Solstice seasonal vendor.
+    v0.8.06: Full vendor with Learn Frost Bolt, upgrade gear,
+    shard exchange.  Counterpart to Tom's Halloween vendor.
+    """
+    clear_screen()
+
+    if first_visit:
+        # ── First visit: atmospheric entrance ──
+        print(wrap(
+            "The air changes around you. It's charged with the biting "
+            "cold of winter."
+        ))
+        continue_text()
+        print(wrap(
+            "Yet also the undeniable warmth of a winter's hearth on "
+            "the coldest nights of December."
+        ))
+        continue_text()
+        print(wrap(
+            "A figure beyond what you can understand greets you."
+        ))
+        continue_text()
+        print(wrap(
+            "\"I am Winter,\" she says."
+        ))
+        space()
+        print(wrap(
+            "She doesn't announce herself with theatrics or "
+            "illusions. She simply is what she claims "
+            "to be, and you believe her absolutely."
+        ))
+        continue_text()
+        print(wrap(
+            "\"You are a rarity among the Teraans.\""
+        ))
+        space()
+        continue_text()
+        print(wrap(
+            "\"I can sense the blackfrost shards in your possession. "
+            "May I see them?\""
+        ))
+        continue_text()
+        print(wrap(
+            "She examines them with pale, luminous eyes."
+        ))
+        space()
+        print(wrap(
+            "\"Yes... of course. A reward. Perhaps I can reshape "
+            "your winter trinkets, or would something more "
+            "permanent interest you?\""
+        ))
+        space()
+        continue_text()
+
+    else:
+        # ── Return visit: shorter greeting ──
+        clear_screen()
+        print(wrap(
+            "The air grows cold. You feel it before you see her — "
+            "the Lady of Winter, waiting as though she never left."
+        ))
+        space()
+        print(wrap(
+            "\"Welcome back, blessed one. Have you decided on a reward?\""
+        ))
+        space()
+        continue_text()
+
+    # ── Main shop menu loop ──
+    starting_gold = warrior.gold
+    starting_shards = warrior.blackfrost_shards
+
+    while True:
+        clear_screen()
+        print("=" * 52)
+        print(f"  ❄️ The Lady of Winter")
+        print(f"  💎 Shards: {warrior.blackfrost_shards}   |   💰 Gold: {warrior.gold}g")
+        print("=" * 52)
+        print()
+
+        # Show Frost Bolt option based on learning/rank state
+        fb_rank = warrior.skill_ranks.get("frost_bolt", 0)
+        if not getattr(warrior, "frost_bolt_learned", False):
+            print(f"  1) ❄️🔮 Frost Bolt          (learn via skill tree first)")
+        elif fb_rank >= 5:
+            print(f"  1) ❄️🔮 Frost Bolt          (Rank {fb_rank} — MAX ✓)")
+        else:
+            next_cost = FROST_BOLT_SHARD_COSTS.get(fb_rank + 1, 0)
+            print(f"  1) ❄️🔮 Rank Up Frost Bolt  (R{fb_rank}→R{fb_rank+1}, {next_cost} shards)")
+
+        print(f"  2) ❄️ Upgrade winter gear   (raise rarity)")
+        print(f"  3) 💎 Shard exchange        (10g ↔ 1 shard)")
+
+        # Show Winter Cloak option — hide if already owned
+        has_cloak = any(
+            it is not None and getattr(it, "name", "") == "Winter Cloak"
+            for it in warrior.equipment.values()
+        )
+        if not has_cloak:
+            print(f"  4) ❄️🧥 Buy Winter Cloak    ({WINTER_CLOAK_SHARD_COST} shards)")
+        else:
+            print(f"  4) ❄️🧥 Winter Cloak        (owned ✓)")
+
+        # Show Ring of Blizzard option — hide if already owned
+        has_blizzard = any(
+            it is not None and getattr(it, "name", "") == "Ring of Blizzard"
+            for it in warrior.equipment.values()
+        ) or any(
+            getattr(it, "name", "") == "Ring of Blizzard"
+            for it in warrior.inventory
+        )
+        if not has_blizzard:
+            print(f"  5) 🌨️ Buy Ring of Blizzard  ({RING_OF_BLIZZARD_SHARD_COST} shards)")
+        else:
+            print(f"  5) 🌨️ Ring of Blizzard      (owned ✓)")
+
+        print(f"  6) ❄️🧪 Potion of Frost      ({FROST_POTION_SHARD_COST} shards)")
+        print(f"  7) 🍺 Ye Ole Nog            ({YE_OLDE_NOG_SHARD_COST} shards)")
+        print(f"  8) 🎁 Solstice Present      ({SOLSTICE_PRESENT_SHARD_COST} shards)")
+        print(f"  9) ☕ Hot Cocoa             ({HOT_COCOA_SHARD_COST} shards)")
+
+        print(f"  0) Leave")
+        print()
+        choice = input("  > ").strip()
+
+        if choice == "0" or choice == "":
+            print()
+            changed = (warrior.gold != starting_gold or
+                       warrior.blackfrost_shards != starting_shards)
+            if changed:
+                print(wrap(
+                    "\"You chose wisely, blessed one. The cold remembers "
+                    "those who embrace it.\""
+                ))
+            else:
+                print(wrap(
+                    "\"Go, then. Winter is patient. I will be here.\""
+                ))
+            print()
+            input("  Press Enter...")
+            return
+
+        elif choice == "1":
+            _lady_rank_up_frost_bolt(warrior)
+
+        elif choice == "2":
+            _lady_upgrade_winter_gear(warrior)
+
+        elif choice == "3":
+            _lady_shard_exchange(warrior)
+
+        elif choice == "4":
+            _lady_buy_winter_cloak(warrior)
+
+        elif choice == "5":
+            _lady_buy_ring_of_blizzard(warrior)
+
+        elif choice == "6":
+            _lady_buy_frost_potion(warrior)
+
+        elif choice == "7":
+            _lady_buy_ye_olde_nog(warrior)
+
+        elif choice == "8":
+            _lady_buy_solstice_present(warrior)
+
+        elif choice == "9":
+            _lady_buy_hot_cocoa(warrior)
+
+        else:
+            print("  Invalid choice.")
+            input("  Press Enter...")
 
 # ============================================================
 # 📋 INTEGRATION GUIDE

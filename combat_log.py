@@ -41,6 +41,7 @@ _battle_stats = {
     "player_dmg_dealt":    0,
     "player_basic_dmg":    0,
     "player_special_dmg":  0,
+    "player_magic_dmg":    0,   # v0.8.10: Frost Bolt, Blizzard Bolt, etc.
     "player_dmg_blocked":  0,
     "enemy_dmg_dealt":     0,
     "enemy_dmg_blocked":   0,
@@ -54,6 +55,7 @@ _run_stats = {
     "total_dmg_dealt":    0,
     "total_basic_dmg":    0,
     "total_special_dmg":  0,
+    "total_magic_dmg":    0,   # v0.8.10: magic damage tracking
     "total_dmg_blocked":  0,
     "total_dot_dealt":    0,
     "fights_won":         0,
@@ -126,6 +128,15 @@ def log_attack(
         _battle_stats["enemy_turns"]        += 1
 
 
+def log_magic(actor, target, actual, *, spell_name="Magic"):
+    """v0.8.10: Track magic damage (Frost Bolt, Blizzard Bolt, etc.)."""
+    raw = f"  [MAGIC] {actor} -> {target}: {actual} dmg ({spell_name})"
+    COMBAT_LOG.append(_wrap(raw))
+    _battle_stats["player_dmg_dealt"] += actual
+    _battle_stats["player_magic_dmg"] += actual
+    _battle_stats["player_turns"]     += 1
+
+
 def log_dot(target_name, amount, *, is_player_target=True):
     if is_player_target:
         _battle_stats["dot_dmg_to_player"] += amount
@@ -139,6 +150,7 @@ def log_battle_summary(warrior_name, enemy_name, outcome, turns):
     total = s["player_dmg_dealt"]
     basic = s["player_basic_dmg"]
     spec  = s["player_special_dmg"]
+    magic = s["player_magic_dmg"]
 
     lines = [
         "",
@@ -150,6 +162,8 @@ def log_battle_summary(warrior_name, enemy_name, outcome, turns):
         _wrap(f"    Basic attacks : {basic} dmg"),
         _wrap(f"    Specials      : {spec} dmg"),
     ]
+    if magic > 0:
+        lines.append(_wrap(f"    Magic         : {magic} dmg"))
     if s["dot_dmg_to_enemy"]:
         lines.append(_wrap(f"    DoT to {enemy_name}  : {s['dot_dmg_to_enemy']} dmg"))
     lines.append(
@@ -166,6 +180,7 @@ def log_battle_summary(warrior_name, enemy_name, outcome, turns):
     _run_stats["total_dmg_dealt"]   += total
     _run_stats["total_basic_dmg"]   += basic
     _run_stats["total_special_dmg"] += spec
+    _run_stats["total_magic_dmg"]   += magic
     _run_stats["total_dmg_blocked"] += s["player_dmg_blocked"]
     _run_stats["total_turns"]       += turns
     if outcome == "VICTORY":

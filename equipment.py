@@ -143,6 +143,23 @@ def equip_item(hero, item):
     if slot == "ring":
         f1 = hero.equipment.get("finger_1")
         f2 = hero.equipment.get("finger_2")
+
+        # Block duplicate Frost Rings — only one allowed at a time
+        if item.name == "Frost Ring":
+            other = f1 or f2
+            if other and other.name == "Frost Ring":
+                print("\n❄️ You can only wear one Frost Ring at a time.")
+                print("   (Unequip the current one first if you want to swap rarities.)")
+                return False
+
+        # Block duplicate Rings of Blizzard — only one allowed at a time
+        if item.name == "Ring of Blizzard":
+            other = f1 or f2
+            if other and other.name == "Ring of Blizzard":
+                print("\n🌨️ You can only wear one Ring of Blizzard at a time.")
+                print("   (Unequip the current one first if you want to swap rarities.)")
+                return False
+
         if f1 is None:
             slot = "finger_1"
         elif f2 is None:
@@ -964,6 +981,28 @@ GOBLIN_SHORTBOW_STATS = {
 
 
 # ----------------------------------------------------------------
+# Arcane Bow  (weapon) — Hobgoblin Arcane Archer Apprentice drop
+# Two-handed bow.  Active special (1 AP): fires an elemental arrow
+# (random from ELEMENTAL_TYPES) applying a DECAYING DoT.
+#   DoT dmg  = ceil(physical / 2), halves each tick, min 1
+#   Duration = dot_turns (rarity-based, below)
+# Ice arrows also freeze the target:
+#   freeze_turns: poor–rare 1, epic–mythril 2
+#   Same chain-guard rules as player (no restart, no stack,
+#   protected after back-to-back freezes).
+# ----------------------------------------------------------------
+ARCANE_BOW_STATS = {
+    "poor":      {"atk_min": 3,  "atk_max": 4,  "dot_turns": 1, "freeze_turns": 1},
+    "normal":    {"atk_min": 4,  "atk_max": 5,  "dot_turns": 1, "freeze_turns": 1},
+    "uncommon":  {"atk_min": 5,  "atk_max": 6,  "dot_turns": 2, "freeze_turns": 1},
+    "rare":      {"atk_min": 6,  "atk_max": 7,  "dot_turns": 2, "freeze_turns": 1},
+    "epic":      {"atk_min": 7,  "atk_max": 8,  "dot_turns": 3, "freeze_turns": 2},
+    "legendary": {"atk_min": 8,  "atk_max": 9,  "dot_turns": 3, "freeze_turns": 2},
+    "mythril":   {"atk_min": 9,  "atk_max": 10, "dot_turns": 4, "freeze_turns": 2},
+}
+
+
+# ----------------------------------------------------------------
 
 # Goblin War Blade  (weapon) — Goblin Warrior drop
 # poor:     +2 atk, no bleed (blade too dull)
@@ -1588,6 +1627,19 @@ def make_loot(monster_name, monster_level=1, round_num=0, forced_rarity=None):
             bleed_dmg_min = JAVELINA_TUSK_STATS[rarity]["bleed_dmg_min"],
             bleed_dmg_max = JAVELINA_TUSK_STATS[rarity]["bleed_dmg_max"],
             flavour       = "A jagged javelina tusk. Rough but dangerous — wrapping it to your wrist leaves wounds that won't stop bleeding.",
+        ),
+
+        "Hobgoblin Arcane Archer Apprentice": lambda: Equipment(
+            name          = "Arcane Bow",
+            slot          = "weapon",
+            rarity        = rarity,
+            tier          = 3,
+            atk_min       = ARCANE_BOW_STATS[rarity]["atk_min"],
+            atk_max       = ARCANE_BOW_STATS[rarity]["atk_max"],
+            two_handed    = True,
+            dot_turns     = ARCANE_BOW_STATS[rarity]["dot_turns"],
+            freeze_turns  = ARCANE_BOW_STATS[rarity]["freeze_turns"],
+            flavour       = "A sleek bow humming with arcane energy. Each arrow can be imbued with a random element — fire, poison, acid, or ice — leaving a decaying burn on the target.",
         ),
 
         "Noob Ghost": lambda: Equipment(

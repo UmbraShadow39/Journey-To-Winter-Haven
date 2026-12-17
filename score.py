@@ -58,6 +58,7 @@ TITLE_SCORE_VALUES = {
     "armor_piercer":          350,   # Defence Break rank 5
     "death_apprentice":       350,   # Death Defier rank 5
     "assassin":               350,   # Dual Wielder rank 5 — Session 19
+    "tank":                   350,   # Iron Guard rank 5
     "true_jack_of_all_trades": 250,  # Rank 2+ in every skill — breadth capstone
     "wolf_hide_crafter":      250,   # v0.6.18: craft all 4 Wolf-Hide pieces in a run
     "dire_wolf_crafter":      250,   # v0.6.18: craft all 4 Dire Wolf pieces in a run
@@ -76,6 +77,8 @@ TITLE_SCORE_VALUES = {
     "warrior_bestiary_master":  100,   # Encounter every monster on Warrior
     "champion_bestiary_master": 150,   # Encounter every monster on Champion
     "spirit_of_halloween":      250,   # Equip all 4 Halloween set pieces
+    "frostborn":                250,   # Equip all 4 Winter Gear set pieces
+    "ace":                      500,   # Unlock R1 in all 8 non-seasonal skills
 }
 
 FATE_TITLE_SCORE_VALUES = {

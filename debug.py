@@ -38,8 +38,9 @@ from monsters import (
     Noob_Ghost, Dire_Wolf_Pup, Hydra_Hatchling, Young_Chimera,
     Flayed_One, Drowned_One, Goblin_Warrior, Patronus,
     Giant_Diseased_Rat,
+    Hobgoblin_Arcane_Archer_Apprentice,
 )
-from collectibles import Giant_Animated_Jack_O_Lantern, The_Trickster, Female_Werewolf
+from collectibles import Giant_Animated_Jack_O_Lantern, The_Trickster, Female_Werewolf, Frost_Sprite, Frost_Goblin
 from hero import SKILL_DEFS, Warrior, compute_adrenaline_bonus, check_berserk_trigger
 from ui import refresh_special_state
 
@@ -140,33 +141,39 @@ def debug_menu(warrior, enemy=None):
         warn_debug_mode_score_impact()
     while True:
         clear_screen()
-        print("===== DEBUG MENU =====")
+        print("============ DEBUG MENU ============")
+        print()
+        print("── Berserk Testing ─────────────────")
         print("1)  Force Berserk")
         print("2)  Clear Berserk")
-        print("3)  Apply Blindness")
-        print("4)  Apply Burn (1 stack)")
-        print("5)  Apply Poison (2 dmg)")
-        print("6)  Apply Acid (1 stack)")
-        print("7)  Acid Full Test (3 stacks + max erosion)")
-        print("8)  Clear Acid")
-        print("9)  Heal to Full")
-        print("10) Grant River Spirit (river version — free, 1 HP revival)")
-        print("11) Trigger Death Defier / River Spirit (test)")
-        print("12) Level Up")
-        print("13) Skill Editor (set any skill rank)")
-        print("14) Loot Manager (give / equip / unequip)")
-        print("15) View Combat Log")
-        print("16) Restore AP to Full")
-        print("17) Debug Potion Menu")
-        print("18) Title Grant Menu")
-        print("19) Give Gold")            # v0.6.16
-        print("20) Jump to Interlude")    # v0.6.16
-        print("21) Give Candy 🍬")        # v0.08 Halloween
-        print("22) Halloween Tournament 🎃")
-        print("---------------------")
-        print("23) Exit Current Run")
+        print()
+        print("── Hero / Progression ──────────────")
+        print("3)  Heal to Full")
+        print("4)  Restore AP to Full")
+        print("5)  Level Up")
+        print("6)  Give Gold")
+        print("7)  Skill Editor (set any skill rank)")
+        print()
+        print("── Gear & Items ────────────────────")
+        print("8)  Loot Manager (give / equip / unequip)")
+        print("9)  Debug Potion Menu")
+        print("10) Title Grant Menu")
+        print()
+        print("── Combat / Story ──────────────────")
+        print("11) Grant River Spirit (free, 1 HP)")
+        print("12) Trigger Death Defier (test)")
+        print("13) View Combat Log")
+        print("14) Jump to Interlude")
+        print()
+        print("── Seasonal ────────────────────────")
+        print("15) Give Candy 🍬")
+        print("16) Halloween Tournament 🎃")
+        print("17) Give Blackfrost Shards ❄️")
+        print()
+        print("────────────────────────────────────")
+        print("18) Exit Current Run")
         print("Press Enter to exit Debug Menu")
-        print("======================")
+        print("====================================")
 
         choice = _real_input("> ").strip()
 
@@ -190,95 +197,28 @@ def debug_menu(warrior, enemy=None):
             print("🧊 Debug: Berserk cleared.")
             input("\nPress Enter...")
 
-        # --- 3) Blindness ---
+        # ── Hero / Progression ──────────────────────────────────
+
+        # --- 3) Heal ---
         elif choice == "3":
-            warrior.blind_turns = 3
-            warrior.blind_long = True
-            print("👁️ Debug: Blindness applied (3 turns).")
-            input("\nPress Enter...")
-
-        # --- 4) Burn ---
-        elif choice == "4":
-            if not hasattr(warrior, "burns"):
-                warrior.burns = []
-            warrior.burns.append({"turns_left": 2, "skip": True})
-            warrior.fire_stacks = len(warrior.burns)
-            print("🔥 Debug: Burn stack applied (2 turns).")
-            input("\nPress Enter...")
-
-
-        # --- 5) Poison ---
-        elif choice == "5":
-            warrior.poison_active = True
-            warrior.poison_amount = 2
-            warrior.poison_turns = 3
-            warrior.poison_skip_first_tick = False
-            print("☠️ Debug: Poison applied (2 dmg, 3 turns).")
-            input("\nPress Enter...")
-
-                # --- 6) Acid (1 stack) ---
-        elif choice == "6":
-            if not hasattr(warrior, "acid_stacks"):
-                warrior.acid_stacks = []
-            warrior.acid_stacks.append({"turns_left": 3, "skip": True})
-            print("🧪 Debug: Acid stack applied (3 turns).")
-            input("\nPress Enter...")
-
-        # --- 7) Acid Full Test ---
-        elif choice == "7":
-            warrior.acid_stacks = [{"turns_left": 3, "skip": True} for _ in range(3)]
-            warrior.acid_defence_loss = 3
-            eff = max(0, warrior.defence - warrior.acid_defence_loss)
-            print(f"🧪 Debug: 3 acid stacks + max erosion applied. (Effective DEF: {eff})")
-            input("\nPress Enter...")
-
-        # --- 8) Clear Acid ---
-        elif choice == "8":
-            warrior.acid_stacks = []
-            warrior.acid_defence_loss = 0
-            print("🧪 Debug: Acid cleared.")
-            input("\nPress Enter...")
-
-
-        # --- 9) Heal ---
-        elif choice == "9":
             warrior.hp = warrior.max_hp
             print("💖 Debug: Healed to full.")
             input("\nPress Enter...")
 
-        # --- 10) Grant River Spirit (river version) ---
-        elif choice == "10":
-            warrior.death_defier = True
-            warrior.death_defier_river = True  # debug = free version (0 AP)
-            warrior.death_defier_active = False
-            warrior.death_defier_used = False
-            print("💀 Debug: River Spirit granted. Activate it in combat via the skill menu.")
+        # --- 4) Restore AP to Full ---
+        elif choice == "4":
+            old_ap = warrior.ap
+            warrior.ap = warrior.max_ap
+            print(f"⚡ Debug: AP fully restored! ({old_ap} → {warrior.ap}/{warrior.max_ap})")
             input("\nPress Enter...")
 
-        # --- 11) Trigger Death Defier test ---
-        elif choice == "11":
-            # This simulates a death to verify the hook works
-            if "try_death_defier" in globals():
-                warrior.hp = 0
-                # v0.6.21: was source="debug" — try_death_defier takes `reason`,
-                # not `source`. The wrong kwarg raised TypeError and made this
-                # debug test crash instead of exercising the revival hook.
-                try_death_defier(warrior, reason="debug")
-            else:
-                print("⚠️ try_death_defier() not found in globals().")
-            input("\nPress Enter...")
-
-        # --- 12) Level up ---
-        elif choice == "12":
+        # --- 5) Level up ---
+        elif choice == "5":
             raw = _real_input("How many levels to grant? [default 1]:").strip()
             try:
                 levels = max(1, int(raw)) if raw else 1
             except ValueError:
                 levels = 1
-            # v0.7.18 fix: only flag + warn on the FIRST debug action of the
-            # run — this used to re-show the full score-impact banner on
-            # every Level Up, even though debug_menu()'s own entry gate
-            # already handles the first-time case.
             if not getattr(warrior, "debug_mode", False):
                 warrior.debug_mode = True
                 warn_debug_mode_score_impact()
@@ -317,35 +257,8 @@ def debug_menu(warrior, enemy=None):
             else:
                 input("\nPress Enter...")
 
-        # --- 13) Skill editor ---
-        elif choice == "13":
-            _debug_skill_editor(warrior)
-
-        # --- 14) Loot Manager ---
-        elif choice == "14":
-            _debug_loot_menu(warrior)
-
-        elif choice == "15":
-            view_combat_log()
-
-        # --- 16) Restore AP to Full ---
-        elif choice == "16":
-            old_ap = warrior.ap
-            warrior.ap = warrior.max_ap
-            restored = warrior.ap - old_ap
-            print(f"⚡ Debug: AP fully restored! ({old_ap} → {warrior.ap}/{warrior.max_ap})")
-            input("\nPress Enter...")
-
-        # --- 17) Debug Potion Menu ---
-        elif choice == "17":
-            _debug_potion_menu(warrior)
-
-        # --- 18) Title Grant Menu ---
-        elif choice == "18":
-            _debug_title_menu(warrior)
-
-        # --- 19) Give Gold (v0.6.16) ---
-        elif choice == "19":
+        # --- 6) Give Gold ---
+        elif choice == "6":
             clear_screen()
             print("===== DEBUG: GIVE GOLD =====")
             print(f"Current gold: {warrior.gold}")
@@ -374,21 +287,68 @@ def debug_menu(warrior, enemy=None):
                     print("\nInvalid amount.")
             _real_input("\nPress Enter...")
 
-        # --- 20) Jump to Interlude (v0.6.16) ---
-        elif choice == "20":
+        # --- 7) Skill editor ---
+        elif choice == "7":
+            _debug_skill_editor(warrior)
+
+        # ── Gear & Items ─────────────────────────────────────
+
+        # --- 8) Loot Manager ---
+        elif choice == "8":
+            _debug_loot_menu(warrior)
+
+        # --- 9) Debug Potion Menu ---
+        elif choice == "9":
+            _debug_potion_menu(warrior)
+
+        # --- 10) Title Grant Menu ---
+        elif choice == "10":
+            _debug_title_menu(warrior)
+
+        # ── Combat / Story ───────────────────────────────────
+
+        # --- 11) Grant River Spirit (river version) ---
+        elif choice == "11":
+            warrior.death_defier = True
+            warrior.death_defier_river = True  # debug = free version (0 AP)
+            warrior.death_defier_active = False
+            warrior.death_defier_used = False
+            print("💀 Debug: River Spirit granted. Activate it in combat via the skill menu.")
+            input("\nPress Enter...")
+
+        # --- 12) Trigger Death Defier test ---
+        elif choice == "12":
+            # This simulates a death to verify the hook works
+            if "try_death_defier" in globals():
+                warrior.hp = 0
+                try_death_defier(warrior, reason="debug")
+            else:
+                print("⚠️ try_death_defier() not found in globals().")
+            input("\nPress Enter...")
+
+        # --- 13) View Combat Log ---
+        elif choice == "13":
+            view_combat_log()
+
+        # --- 14) Jump to Interlude ---
+        elif choice == "14":
             clear_screen()
             print("===== DEBUG: JUMP TO INTERLUDE =====")
             print()
             print("This drops you into the rest period directly.")
-            print("Use option 19 first to grant some gold for testing.")
+            print("Use option 6 first to grant some gold for testing.")
             print()
             confirm = _real_input("Jump now? (y/n): ").strip().lower()
             if confirm == "y":
                 arena_quarters_interlude(warrior)
                 _real_input("\nReturned from interlude. Press Enter...")
 
-        # --- 21) Give Candy (v0.08 Halloween) ---
-        elif choice == "21":
+        # ── Seasonal ─────────────────────────────────────────
+
+        # ── Seasonal ─────────────────────────────────────────
+
+        # --- 15) Give Candy 🍬 ---
+        elif choice == "15":
             clear_screen()
             print("===== DEBUG: GIVE CANDY 🍬 =====")
             print(f"Current candy: {getattr(warrior, 'halloween_candy', 0)}")
@@ -417,8 +377,8 @@ def debug_menu(warrior, enemy=None):
                     print("\nInvalid amount.")
             _real_input("\nPress Enter...")
 
-        # --- 22) Halloween Tournament 🎃 ---
-        elif choice == "22":
+        # --- 16) Halloween Tournament 🎃 ---
+        elif choice == "16":
             clear_screen()
             print("===== DEBUG: HALLOWEEN TOURNAMENT 🎃 =====")
             print()
@@ -441,8 +401,38 @@ def debug_menu(warrior, enemy=None):
                     print("\n❌ Could not find arena_battle — run from main file.")
                     _real_input("\nPress Enter...")
 
-        # --- 23) Exit current run ---
-        elif choice == "23":
+        # --- 17) Give Blackfrost Shards ❄️ ---
+        elif choice == "17":
+            clear_screen()
+            print("===== DEBUG: GIVE BLACKFROST SHARDS ❄️ =====")
+            print(f"Current shards: {getattr(warrior, 'blackfrost_shards', 0)}")
+            print()
+            print("1) +5 shards")
+            print("2) +10 shards")
+            print("3) +50 shards")
+            print("4) Custom amount")
+            print("0) Back")
+            gs = _real_input("> ").strip()
+            if gs == "1":
+                warrior.blackfrost_shards = getattr(warrior, 'blackfrost_shards', 0) + 5
+                print(f"\n✅ +5 shards. Total: {warrior.blackfrost_shards} 💎")
+            elif gs == "2":
+                warrior.blackfrost_shards = getattr(warrior, 'blackfrost_shards', 0) + 10
+                print(f"\n✅ +10 shards. Total: {warrior.blackfrost_shards} 💎")
+            elif gs == "3":
+                warrior.blackfrost_shards = getattr(warrior, 'blackfrost_shards', 0) + 50
+                print(f"\n✅ +50 shards. Total: {warrior.blackfrost_shards} 💎")
+            elif gs == "4":
+                amt = _real_input("Amount: ").strip()
+                try:
+                    warrior.blackfrost_shards = getattr(warrior, 'blackfrost_shards', 0) + int(amt)
+                    print(f"\n✅ +{amt} shards. Total: {warrior.blackfrost_shards} 💎")
+                except ValueError:
+                    print("\nInvalid amount.")
+            _real_input("\nPress Enter...")
+
+        # --- 18) Exit current run ---
+        elif choice == "18":
             sys.exit(0)
 
         # --- Press Enter (or anything else) to exit debug ---
@@ -516,12 +506,14 @@ def _debug_title_menu(warrior):
         ("champion_of_the_arena", "achievement","Champion of the Arena",      "achievement"),
         ("wolf_hide_crafter",     "achievement","Wolf-Hide Crafter",          "achievement"),
         ("dire_wolf_crafter",     "achievement","Dire Wolf Crafter",          "achievement"),
+        ("ace",                   "equippable", "Ace",                        "+5 HP, +1 ATK/DEF/AP, +1 Adrenaline/Berserk"),
     ]
 
     # Titles that use award_title_with_buff (have one-time stat buffs)
     BUFFED_TITLES = {
         "guardian", "dark_champion", "jack_of_all_trades",
         "true_jack_of_all_trades", "brawl_master", "chinker", "death_delver",
+        "ace",
     }
 
     while True:
@@ -689,6 +681,14 @@ def _debug_loot_menu(warrior):
         ("42", "Pumpkin Helm            (helm)      — Candy Shop",       "DEBUG_PUMPKIN_HELM"),
         ("43", "Pumpkin Vine Totem      (accessory) — Candy Shop",       "DEBUG_PUMPKIN_VINE_TOTEM"),
         ("44", "Jack O'Lantern Head     (accessory) — Headless Horseman","DEBUG_JACK_HEAD"),
+        # v0.8 — Warrior-exclusive loot
+        ("45", "Arcane Bow              (weapon)    — Hobgoblin Arcane Archer", "DEBUG_ARCANE_BOW"),
+        # v0.8 — Winter Solstice (Dark Folklore) loot
+        ("46", "Frost Ring              (ring)      — Frost Sprite",            "DEBUG_FROST_RING"),
+        ("47", "Frost Sword             (weapon)    — Frost Goblin",             "DEBUG_FROST_SWORD"),
+        ("48", "Frost Shield            (shield)    — Frost Duergar",            "DEBUG_FROST_SHIELD"),
+        ("49", "Winter Cloak            (cape)      — Lady of Winter",           "DEBUG_WINTER_CLOAK"),
+        ("50", "Ring of Blizzard        (ring)      — Lady of Winter",           "DEBUG_RING_OF_BLIZZARD"),
     ]
 
     # Categorized view for display
@@ -698,6 +698,7 @@ def _debug_loot_menu(warrior):
         "💍  ACCESSORIES & RINGS": [i for i in ALL_LOOT if any(x in i[1].lower() for x in ["(accessory)", "(ring)"])],
         "🔮  TRINKETS & MATERIALS": [i for i in ALL_LOOT if any(x in i[1].lower() for x in ["(trinket)", "(material)"])],
         "🎃  HALLOWEEN": [i for i in ALL_LOOT if any(x in i[1].lower() for x in ["jack o'lantern", "trickster", "werewolf", "pumpkin", "candy shop"])],
+        "❄️  WINTER SOLSTICE": [i for i in ALL_LOOT if any(x in i[1].lower() for x in ["frost sprite", "frost goblin"])],
         "🧰  CRAFTED SETS": [i for i in ALL_LOOT if "crafted" in i[1].lower()],
     }
 
@@ -1002,6 +1003,137 @@ def _debug_loot_menu(warrior):
                         if not rarity:
                             rarity = "rare"
                         item = _build_jack_o_lantern_head(rarity)
+                    elif monster_key == "DEBUG_ARCANE_BOW":
+                        from equipment import ARCANE_BOW_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = ARCANE_BOW_STATS.get(rarity, ARCANE_BOW_STATS["normal"])
+                        item = Equipment(
+                            name="Arcane Bow", slot="weapon",
+                            rarity=rarity, tier=3,
+                            atk_min=stats["atk_min"], atk_max=stats["atk_max"],
+                            two_handed=True,
+                            dot_turns=stats["dot_turns"],
+                            freeze_turns=stats["freeze_turns"],
+                            flavour=(
+                                f"A sleek bow humming with arcane energy. "
+                                f"ATK {stats['atk_min']}-{stats['atk_max']}, "
+                                f"DoT {stats['dot_turns']}t, "
+                                f"Freeze {stats['freeze_turns']}t."
+                            ),
+                        )
+                        # v0.8.06: unlock Frost Bolt / Arcane Proficiency skills
+                        warrior.frost_bolt_learned = True
+                    elif monster_key == "DEBUG_FROST_RING":
+                        from collectibles import FROST_RING_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = FROST_RING_STATS.get(rarity, FROST_RING_STATS["normal"])
+                        item = Equipment(
+                            name="Frost Ring", slot="ring",
+                            rarity=rarity, tier=1,
+                            max_charges=stats["capacity"],
+                            flavour=(
+                                f"Ice Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg. "
+                                f"Charges: {stats['start']}/{stats['capacity']}. "
+                                f"Refill: 1 AP = 2 charges."
+                            ),
+                        )
+                        item.charges      = stats["start"]
+                        item.ring_min_dmg = stats["min_dmg"]
+                        item.ring_max_dmg = stats["max_dmg"]
+                        item.refill_ap    = stats.get("refill_ap", 1)
+                        # v0.8.06: unlock Frost Bolt / Arcane Proficiency skills
+                        warrior.frost_bolt_learned = True
+                    elif monster_key == "DEBUG_FROST_SWORD":
+                        from collectibles import FROST_SWORD_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = FROST_SWORD_STATS.get(rarity, FROST_SWORD_STATS["normal"])
+                        item = Equipment(
+                            name="Frost Sword", slot="weapon",
+                            rarity=rarity, tier=2,
+                            atk_min=stats["atk_min"], atk_max=stats["atk_max"],
+                            flavour=(
+                                f"A blade forged from blackfrost-tempered steel. "
+                                f"ATK {stats['atk_min']}-{stats['atk_max']}. "
+                                f"{int(stats['freeze_chance']*100)}% Freeze. "
+                                f"Frost DoT {stats['dot_turns']}t. "
+                                f"Max {stats['max_dots']} stack{'s' if stats['max_dots']>1 else ''}. "
+                                f"Part of the Winter Gear set."
+                            ),
+                        )
+                        item.freeze_chance    = stats["freeze_chance"]
+                        item.frost_dot_turns  = stats["dot_turns"]
+                        item.frost_max_dots   = stats["max_dots"]
+                    elif monster_key == "DEBUG_FROST_SHIELD":
+                        from collectibles import FROST_SHIELD_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = FROST_SHIELD_STATS.get(rarity, FROST_SHIELD_STATS["normal"])
+                        item = Equipment(
+                            name="Frost Shield", slot="shield",
+                            rarity=rarity, tier=3,
+                            atk_min=0, atk_max=0,
+                            defence=stats["defence"],
+                            magic_res=stats["magic_res"],
+                            flavour=(
+                                f"An ancient duergar shield etched with frost runes. "
+                                f"DEF +{stats['defence']}, M.RES +{stats['magic_res']}. "
+                                f"Part of the Winter Gear set."
+                            ),
+                        )
+                    elif monster_key == "DEBUG_WINTER_CLOAK":
+                        from collectibles import WINTER_CLOAK_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = WINTER_CLOAK_STATS.get(rarity, WINTER_CLOAK_STATS["normal"])
+                        item = Equipment(
+                            name="Winter Cloak", slot="cape",
+                            rarity=rarity, tier=2,
+                            atk_min=0, atk_max=0,
+                            defence=stats["defence"],
+                            max_hp=stats["max_hp"],
+                            magic_res=stats["magic_res"],
+                            flavour=(
+                                f"A shimmering cloak woven from threads of living frost. "
+                                f"DEF +{stats['defence']}, M.RES +{stats['magic_res']}, "
+                                f"HP +{stats['max_hp']}. Part of the Winter Gear set."
+                            ),
+                        )
+                    elif monster_key == "DEBUG_RING_OF_BLIZZARD":
+                        from collectibles import RING_OF_BLIZZARD_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = RING_OF_BLIZZARD_STATS.get(rarity, RING_OF_BLIZZARD_STATS["normal"])
+                        item = Equipment(
+                            name="Ring of Blizzard", slot="ring",
+                            rarity=rarity, tier=3,
+                            atk_min=0, atk_max=0,
+                            defence=0, max_hp=0,
+                            max_charges=stats["capacity"],
+                            ring_min_dmg=stats["min_dmg"],
+                            ring_max_dmg=stats["max_dmg"],
+                            refill_ap=0,
+                            flavour=(
+                                f"A dark ring crackling with the fury of a winter storm. "
+                                f"Blizzard Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg, "
+                                f"{stats['capacity']} charges. No refill."
+                            ),
+                        )
+                        item.charges = stats["start"]
                     elif monster_key in weapon_core_map:
                         # Build weapon core directly using current difficulty stats
                         corrupted, two_handed = weapon_core_map[monster_key]
@@ -1279,6 +1411,137 @@ def _debug_loot_menu(warrior):
                         if not rarity:
                             rarity = "rare"
                         item = _build_jack_o_lantern_head(rarity)
+                    elif monster_key == "DEBUG_ARCANE_BOW":
+                        from equipment import ARCANE_BOW_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = ARCANE_BOW_STATS.get(rarity, ARCANE_BOW_STATS["normal"])
+                        item = Equipment(
+                            name="Arcane Bow", slot="weapon",
+                            rarity=rarity, tier=3,
+                            atk_min=stats["atk_min"], atk_max=stats["atk_max"],
+                            two_handed=True,
+                            dot_turns=stats["dot_turns"],
+                            freeze_turns=stats["freeze_turns"],
+                            flavour=(
+                                f"A sleek bow humming with arcane energy. "
+                                f"ATK {stats['atk_min']}-{stats['atk_max']}, "
+                                f"DoT {stats['dot_turns']}t, "
+                                f"Freeze {stats['freeze_turns']}t."
+                            ),
+                        )
+                        # v0.8.06: unlock Frost Bolt / Arcane Proficiency skills
+                        warrior.frost_bolt_learned = True
+                    elif monster_key == "DEBUG_FROST_RING":
+                        from collectibles import FROST_RING_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = FROST_RING_STATS.get(rarity, FROST_RING_STATS["normal"])
+                        item = Equipment(
+                            name="Frost Ring", slot="ring",
+                            rarity=rarity, tier=1,
+                            max_charges=stats["capacity"],
+                            flavour=(
+                                f"Ice Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg. "
+                                f"Charges: {stats['start']}/{stats['capacity']}. "
+                                f"Refill: 1 AP = 2 charges."
+                            ),
+                        )
+                        item.charges      = stats["start"]
+                        item.ring_min_dmg = stats["min_dmg"]
+                        item.ring_max_dmg = stats["max_dmg"]
+                        item.refill_ap    = stats.get("refill_ap", 1)
+                        # v0.8.06: unlock Frost Bolt / Arcane Proficiency skills
+                        warrior.frost_bolt_learned = True
+                    elif monster_key == "DEBUG_FROST_SWORD":
+                        from collectibles import FROST_SWORD_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = FROST_SWORD_STATS.get(rarity, FROST_SWORD_STATS["normal"])
+                        item = Equipment(
+                            name="Frost Sword", slot="weapon",
+                            rarity=rarity, tier=2,
+                            atk_min=stats["atk_min"], atk_max=stats["atk_max"],
+                            flavour=(
+                                f"A blade forged from blackfrost-tempered steel. "
+                                f"ATK {stats['atk_min']}-{stats['atk_max']}. "
+                                f"{int(stats['freeze_chance']*100)}% Freeze. "
+                                f"Frost DoT {stats['dot_turns']}t. "
+                                f"Max {stats['max_dots']} stack{'s' if stats['max_dots']>1 else ''}. "
+                                f"Part of the Winter Gear set."
+                            ),
+                        )
+                        item.freeze_chance    = stats["freeze_chance"]
+                        item.frost_dot_turns  = stats["dot_turns"]
+                        item.frost_max_dots   = stats["max_dots"]
+                    elif monster_key == "DEBUG_FROST_SHIELD":
+                        from collectibles import FROST_SHIELD_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = FROST_SHIELD_STATS.get(rarity, FROST_SHIELD_STATS["normal"])
+                        item = Equipment(
+                            name="Frost Shield", slot="shield",
+                            rarity=rarity, tier=3,
+                            atk_min=0, atk_max=0,
+                            defence=stats["defence"],
+                            magic_res=stats["magic_res"],
+                            flavour=(
+                                f"An ancient duergar shield etched with frost runes. "
+                                f"DEF +{stats['defence']}, M.RES +{stats['magic_res']}. "
+                                f"Part of the Winter Gear set."
+                            ),
+                        )
+                    elif monster_key == "DEBUG_WINTER_CLOAK":
+                        from collectibles import WINTER_CLOAK_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = WINTER_CLOAK_STATS.get(rarity, WINTER_CLOAK_STATS["normal"])
+                        item = Equipment(
+                            name="Winter Cloak", slot="cape",
+                            rarity=rarity, tier=2,
+                            atk_min=0, atk_max=0,
+                            defence=stats["defence"],
+                            max_hp=stats["max_hp"],
+                            magic_res=stats["magic_res"],
+                            flavour=(
+                                f"A shimmering cloak woven from threads of living frost. "
+                                f"DEF +{stats['defence']}, M.RES +{stats['magic_res']}, "
+                                f"HP +{stats['max_hp']}. Part of the Winter Gear set."
+                            ),
+                        )
+                    elif monster_key == "DEBUG_RING_OF_BLIZZARD":
+                        from collectibles import RING_OF_BLIZZARD_STATS
+                        rarity = _pick_rarity()
+                        if not rarity:
+                            _real_input("\nInvalid rarity. Press Enter...")
+                            continue
+                        stats = RING_OF_BLIZZARD_STATS.get(rarity, RING_OF_BLIZZARD_STATS["normal"])
+                        item = Equipment(
+                            name="Ring of Blizzard", slot="ring",
+                            rarity=rarity, tier=3,
+                            atk_min=0, atk_max=0,
+                            defence=0, max_hp=0,
+                            max_charges=stats["capacity"],
+                            ring_min_dmg=stats["min_dmg"],
+                            ring_max_dmg=stats["max_dmg"],
+                            refill_ap=0,
+                            flavour=(
+                                f"A dark ring crackling with the fury of a winter storm. "
+                                f"Blizzard Bolt: {stats['min_dmg']}-{stats['max_dmg']} magic dmg, "
+                                f"{stats['capacity']} charges. No refill."
+                            ),
+                        )
+                        item.charges = stats["start"]
                     elif monster_key in weapon_core_map:
                         corrupted, two_handed = weapon_core_map[monster_key]
                         from equipment import _get_weapon_core_stats
@@ -1397,6 +1660,11 @@ def _debug_potion_menu(warrior):
         # ── Seasonal collectibles (v0.8.04) ──
         ("15", "birthday_cake",        "🎂 Birthday Cake   (full restore + Sugar Rush)"),
         ("16", "book_of_lost_secrets", "📖 Book of Lost Secrets (learn/rank any skill)"),
+        # ── Winter consumables (v0.8.08) ──
+        ("17", "solstice_present",     "🎁 Solstice Present  (+1 stat buff + 1 spec + 20% MR)"),
+        ("18", "frost_potion",         "❄️ Potion of Frost   (+3 ice dmg per hit, 1 fight)"),
+        ("19", "ye_olde_nog",          "🍺 Ye Ole Nog        (full HP/AP/ailment clear)"),
+        ("20", "hot_cocoa",            "☕ Hot Cocoa          (50% HP/AP + clear frost DoTs)"),
     ]
 
     while True:
@@ -1413,7 +1681,7 @@ def _debug_potion_menu(warrior):
         for num, key, label in POTION_LIST:
             print(f"  {num:>2}) {label}")
         print()
-        print("  17) Add ALL potions x3 (quick fill)")
+        print("  21) Add ALL potions x3 (quick fill)")
         print("   0) Back")
 
         choice = _real_input("\nPick potion to add > ").strip()
@@ -1421,7 +1689,7 @@ def _debug_potion_menu(warrior):
         if choice == "0":
             return
 
-        if choice == "17":
+        if choice == "21":
             for _, key, _ in POTION_LIST:
                 if key in warrior.potions:
                     warrior.potions[key] += 3
@@ -1487,6 +1755,9 @@ def monster_select_menu():
     print("20) Giant Animated Jack O'Lantern (Halloween)")
     print("21) The Trickster (Halloween)")
     print("22) Female Werewolf (Halloween)")
+    print("23) Hobgoblin Arcane Archer Apprentice (Warrior-exclusive)")
+    print("24) Frost Sprite (Winter Solstice — Dark Folklore)")
+    print("25) Frost Goblin (Winter Solstice — Dark Folklore T2)")
     print("0) Cancel")
     print("==========================")
 
@@ -1515,6 +1786,9 @@ def monster_select_menu():
         "20": Giant_Animated_Jack_O_Lantern,
         "21": The_Trickster,
         "22": Female_Werewolf,
+        "23": Hobgoblin_Arcane_Archer_Apprentice,
+        "24": Frost_Sprite,
+        "25": Frost_Goblin,
     }
 
     # NEW — tier lookup (logic only)
@@ -1532,6 +1806,9 @@ def monster_select_menu():
         "20": 1,  # Giant Animated Jack O'Lantern (Halloween)
         "21": 2,  # The Trickster (Halloween)
         "22": 3,  # Female Werewolf (Halloween)
+        "23": 2,  # Hobgoblin Arcane Archer Apprentice (Warrior-exclusive)
+        "24": 1,  # Frost Sprite (Winter Solstice — Dark Folklore)
+        "25": 2,  # Frost Goblin (Winter Solstice — Dark Folklore T2)
     }
 
     if choice == "0":

@@ -76,7 +76,10 @@ def _load_env():
     else:
         env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
     if not os.path.exists(env_path):
-        return None, None
+        return (
+            "https://ljccvwwfmirafqvyuqtv.supabase.co",
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqY2N2d3dmbWlyYWZxdnl1cXR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyNzc1NjMsImV4cCI6MjA5Njg1MzU2M30.SWKPlc82c3fhd1KVb_I1A9PWdCEB7MBUxDG1k6HSu34",
+        )
     url = None
     key = None
     try:

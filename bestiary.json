@@ -5,11 +5,11 @@
         "hp": 6,
         "atk": "1-2",
         "def": 1,
-        "ap": 1,
+        "ap": 0,
         "xp": 7
       },
       "variants": {},
-      "times_defeated": 2,
+      "times_defeated": 5,
       "first_seen": "2026-08-24",
       "tier": 1
     },
@@ -36,11 +36,11 @@
     },
     "Flayed One": {
       "base": {
-        "hp": "?",
-        "atk": "?",
-        "def": "?",
-        "ap": "?",
-        "xp": "?"
+        "hp": 26,
+        "atk": "6-7",
+        "def": 2,
+        "ap": 1,
+        "xp": 30
       },
       "variants": {
         "Hardened": {
@@ -51,7 +51,7 @@
           "xp": 45
         }
       },
-      "times_defeated": 1,
+      "times_defeated": 2,
       "first_seen": "2026-08-24",
       "tier": 3
     },
@@ -59,12 +59,12 @@
       "base": {
         "hp": 52,
         "atk": "6-9",
-        "def": 5,
+        "def": 6,
         "ap": 3,
         "xp": 75
       },
       "variants": {},
-      "times_defeated": 2,
+      "times_defeated": 3,
       "first_seen": "2026-08-24",
       "tier": 4
     },
@@ -72,12 +72,12 @@
       "base": {
         "hp": 64,
         "atk": "11-14",
-        "def": 6,
-        "ap": 99,
+        "def": 8,
+        "ap": 98,
         "xp": 0
       },
       "variants": {},
-      "times_defeated": 4,
+      "times_defeated": 6,
       "first_seen": "2026-08-24",
       "tier": 5
     },
@@ -96,11 +96,11 @@
     },
     "Giant Diseased Rat": {
       "base": {
-        "hp": "?",
-        "atk": "?",
-        "def": "?",
-        "ap": "?",
-        "xp": "?"
+        "hp": 13,
+        "atk": "3-5",
+        "def": 2,
+        "ap": 2,
+        "xp": 15
       },
       "variants": {
         "Veteran": {
@@ -111,7 +111,7 @@
           "xp": 35
         }
       },
-      "times_defeated": 1,
+      "times_defeated": 2,
       "first_seen": "2026-08-26",
       "tier": 1
     },
@@ -156,6 +156,134 @@
       "times_defeated": 2,
       "first_seen": "2026-09-15",
       "tier": 2
+    },
+    "Giant Animated Jack O'Lantern": {
+      "base": {
+        "hp": "?",
+        "atk": "?",
+        "def": "?",
+        "ap": "?",
+        "xp": "?"
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 22,
+          "atk": "3-5",
+          "def": 2,
+          "ap": 3,
+          "xp": 23
+        }
+      },
+      "times_defeated": 1,
+      "first_seen": "2026-10-31",
+      "tier": 1
+    },
+    "Red Slime": {
+      "base": {
+        "hp": "?",
+        "atk": "?",
+        "def": "?",
+        "ap": "?",
+        "xp": "?"
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 25,
+          "atk": "4-6",
+          "def": 2,
+          "ap": 3,
+          "xp": 27
+        }
+      },
+      "times_defeated": 1,
+      "first_seen": "2026-10-31",
+      "tier": 2
+    },
+    "Hydra Hatchling": {
+      "base": {
+        "hp": 28,
+        "atk": "4-6",
+        "def": 3,
+        "ap": 0,
+        "xp": 33
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 36,
+          "atk": "6-8",
+          "def": 4,
+          "ap": 3,
+          "xp": 50
+        }
+      },
+      "times_defeated": 2,
+      "first_seen": "2026-10-31",
+      "tier": 3
+    },
+    "Green Slime": {
+      "base": {
+        "hp": 8,
+        "atk": "1-2",
+        "def": 0,
+        "ap": 0,
+        "xp": 5
+      },
+      "variants": {},
+      "times_defeated": 4,
+      "first_seen": "2026-12-15",
+      "tier": 1
+    },
+    "Imp": {
+      "base": {
+        "hp": 7,
+        "atk": "2-3",
+        "def": 0,
+        "ap": 0,
+        "xp": 7
+      },
+      "variants": {},
+      "times_defeated": 4,
+      "first_seen": "2026-12-15",
+      "tier": 1
+    },
+    "Brittle Skeleton": {
+      "base": {
+        "hp": 10,
+        "atk": "2-4",
+        "def": 1,
+        "ap": 0,
+        "xp": 9
+      },
+      "variants": {},
+      "times_defeated": 3,
+      "first_seen": "2026-12-15",
+      "tier": 1
+    },
+    "Wolf Pup": {
+      "base": {
+        "hp": 10,
+        "atk": "2-4",
+        "def": 2,
+        "ap": 0,
+        "xp": 13
+      },
+      "variants": {},
+      "times_defeated": 2,
+      "first_seen": "2026-12-15",
+      "tier": 1
+    },
+    "Frost Sprite": {
+      "base": {
+        "hp": 4,
+        "atk": "1-2",
+        "def": 0,
+        "ap": 1,
+        "xp": 10
+      },
+      "variants": {},
+      "times_defeated": 12,
+      "first_seen": "2026-12-15",
+      "tier": 1
     }
   },
   "warrior": {
@@ -164,11 +292,19 @@
         "hp": 10,
         "atk": "1-2",
         "def": 0,
-        "ap": 1,
+        "ap": 0,
         "xp": 5
       },
-      "variants": {},
-      "times_defeated": 2,
+      "variants": {
+        "Hardened": {
+          "hp": 20,
+          "atk": "3-4",
+          "def": 1,
+          "ap": 2,
+          "xp": 8
+        }
+      },
+      "times_defeated": 7,
       "first_seen": "2026-08-31",
       "tier": 1
     },
@@ -180,8 +316,16 @@
         "ap": 3,
         "xp": 19
       },
-      "variants": {},
-      "times_defeated": 1,
+      "variants": {
+        "Hardened": {
+          "hp": 30,
+          "atk": "6-8",
+          "def": 3,
+          "ap": 3,
+          "xp": 29
+        }
+      },
+      "times_defeated": 6,
       "first_seen": "2026-08-31",
       "tier": 2
     },
@@ -202,7 +346,7 @@
           "xp": 27
         }
       },
-      "times_defeated": 2,
+      "times_defeated": 7,
       "first_seen": "2026-08-31",
       "tier": 2
     },
@@ -218,38 +362,38 @@
         "Hardened": {
           "hp": 47,
           "atk": "8-11",
-          "def": 4,
+          "def": 5,
           "ap": 4,
           "xp": 54
         }
       },
-      "times_defeated": 1,
+      "times_defeated": 2,
       "first_seen": "2026-08-31",
       "tier": 3
     },
     "Fallen Warrior": {
       "base": {
-        "hp": 65,
-        "atk": "7-11",
-        "def": 6,
-        "ap": 5,
+        "hp": 70,
+        "atk": "8-13",
+        "def": 7,
+        "ap": 2,
         "xp": 75
       },
       "variants": {},
-      "times_defeated": 4,
+      "times_defeated": 10,
       "first_seen": "2026-08-31",
       "tier": 4
     },
     "Patronus": {
       "base": {
         "hp": 194,
-        "atk": "15-21",
+        "atk": "8-14",
         "def": 6,
         "ap": 7,
         "xp": 0
       },
       "variants": {},
-      "times_defeated": 6,
+      "times_defeated": 8,
       "first_seen": "2026-08-31",
       "tier": 5
     },
@@ -291,17 +435,17 @@
           "xp": 50
         }
       },
-      "times_defeated": 2,
+      "times_defeated": 3,
       "first_seen": "2026-09-03",
       "tier": 3
     },
     "Noob Ghost": {
       "base": {
-        "hp": "?",
-        "atk": "?",
-        "def": "?",
-        "ap": "?",
-        "xp": "?"
+        "hp": 21,
+        "atk": "4-7",
+        "def": 1,
+        "ap": 3,
+        "xp": 15
       },
       "variants": {
         "Veteran": {
@@ -312,7 +456,7 @@
           "xp": 35
         }
       },
-      "times_defeated": 1,
+      "times_defeated": 5,
       "first_seen": "2026-09-03",
       "tier": 2
     },
@@ -340,7 +484,7 @@
           "xp": 33
         }
       },
-      "times_defeated": 4,
+      "times_defeated": 6,
       "first_seen": "2026-09-15",
       "tier": 2
     },
@@ -361,7 +505,7 @@
           "xp": 53
         }
       },
-      "times_defeated": 2,
+      "times_defeated": 3,
       "first_seen": "2026-09-17",
       "tier": 3
     },
@@ -391,21 +535,21 @@
         "hp": 8,
         "atk": "1-3",
         "def": 1,
-        "ap": 1,
+        "ap": 0,
         "xp": 7
       },
       "variants": {},
-      "times_defeated": 1,
+      "times_defeated": 4,
       "first_seen": "2026-09-23",
       "tier": 1
     },
     "Imp": {
       "base": {
-        "hp": "?",
-        "atk": "?",
-        "def": "?",
-        "ap": "?",
-        "xp": "?"
+        "hp": 9,
+        "atk": "2-4",
+        "def": 0,
+        "ap": 0,
+        "xp": 7
       },
       "variants": {
         "Hardened": {
@@ -423,17 +567,17 @@
           "xp": 17
         }
       },
-      "times_defeated": 2,
+      "times_defeated": 11,
       "first_seen": "2026-09-23",
       "tier": 1
     },
     "Brittle Skeleton": {
       "base": {
-        "hp": "?",
-        "atk": "?",
-        "def": "?",
-        "ap": "?",
-        "xp": "?"
+        "hp": 12,
+        "atk": "2-5",
+        "def": 1,
+        "ap": 0,
+        "xp": 9
       },
       "variants": {
         "Veteran": {
@@ -451,7 +595,7 @@
           "xp": 14
         }
       },
-      "times_defeated": 2,
+      "times_defeated": 7,
       "first_seen": "2026-09-23",
       "tier": 1
     },
@@ -481,13 +625,152 @@
         "hp": 96,
         "atk": "17-22",
         "def": 10,
-        "ap": 99,
+        "ap": 97,
         "xp": 0
       },
       "variants": {},
-      "times_defeated": 4,
+      "times_defeated": 12,
       "first_seen": "2026-09-29",
       "tier": 5
+    },
+    "Wolf Pup Rider": {
+      "base": {
+        "hp": "?",
+        "atk": "?",
+        "def": "?",
+        "ap": "?",
+        "xp": "?"
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 41,
+          "atk": "7-11",
+          "def": 5,
+          "ap": 3,
+          "xp": 42
+        }
+      },
+      "times_defeated": 2,
+      "first_seen": "2026-10-01",
+      "tier": 3
+    },
+    "Goblin Warrior": {
+      "base": {
+        "hp": "?",
+        "atk": "?",
+        "def": "?",
+        "ap": "?",
+        "xp": "?"
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 50,
+          "atk": "7-11",
+          "def": 6,
+          "ap": 3,
+          "xp": 60
+        }
+      },
+      "times_defeated": 2,
+      "first_seen": "2026-10-07",
+      "tier": 3
+    },
+    "Hobgoblin Arcane Archer Apprentice": {
+      "base": {
+        "hp": 23,
+        "atk": "3-7",
+        "def": 2,
+        "ap": 0,
+        "xp": 23
+      },
+      "variants": {},
+      "times_defeated": 5,
+      "first_seen": "2026-10-29",
+      "tier": 2
+    },
+    "Frost Sprite": {
+      "base": {
+        "hp": 5,
+        "atk": "1-3",
+        "def": 0,
+        "ap": 0,
+        "xp": 10
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 15,
+          "atk": "3-5",
+          "def": 1,
+          "ap": 2,
+          "xp": 15
+        }
+      },
+      "times_defeated": 16,
+      "first_seen": "2026-11-06",
+      "tier": 1
+    },
+    "Dire Wolf Pup": {
+      "base": {
+        "hp": "?",
+        "atk": "?",
+        "def": "?",
+        "ap": "?",
+        "xp": "?"
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 36,
+          "atk": "7-9",
+          "def": 5,
+          "ap": 3,
+          "xp": 32
+        }
+      },
+      "times_defeated": 1,
+      "first_seen": "2026-12-03",
+      "tier": 2
+    },
+    "Javelina": {
+      "base": {
+        "hp": "?",
+        "atk": "?",
+        "def": "?",
+        "ap": "?",
+        "xp": "?"
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 33,
+          "atk": "6-9",
+          "def": 4,
+          "ap": 3,
+          "xp": 30
+        }
+      },
+      "times_defeated": 1,
+      "first_seen": "2026-12-10",
+      "tier": 2
+    },
+    "Frost Goblin": {
+      "base": {
+        "hp": 24,
+        "atk": "4-7",
+        "def": 3,
+        "ap": 3,
+        "xp": 23
+      },
+      "variants": {
+        "Veteran": {
+          "hp": 44,
+          "atk": "8-11",
+          "def": 5,
+          "ap": 4,
+          "xp": 53
+        }
+      },
+      "times_defeated": 2,
+      "first_seen": "2026-12-11",
+      "tier": 2
     }
   },
   "champion": {
@@ -496,7 +779,7 @@
         "hp": 12,
         "atk": "1-2",
         "def": 0,
-        "ap": 1,
+        "ap": 0,
         "xp": 5
       },
       "variants": {
@@ -508,7 +791,7 @@
           "xp": 8
         }
       },
-      "times_defeated": 2,
+      "times_defeated": 8,
       "first_seen": "2026-09-07",
       "tier": 1
     },
@@ -522,14 +805,14 @@
       },
       "variants": {
         "Veteran": {
-          "hp": 34,
-          "atk": "5-7",
+          "hp": 46,
+          "atk": "7-10",
           "def": 5,
           "ap": 3,
           "xp": 35
         }
       },
-      "times_defeated": 5,
+      "times_defeated": 6,
       "first_seen": "2026-09-07",
       "tier": 1
     },
@@ -538,11 +821,11 @@
         "hp": 10,
         "atk": "1-4",
         "def": 1,
-        "ap": 1,
+        "ap": 0,
         "xp": 7
       },
       "variants": {},
-      "times_defeated": 1,
+      "times_defeated": 5,
       "first_seen": "2026-09-09",
       "tier": 1
     },
@@ -593,11 +876,11 @@
         "hp": 78,
         "atk": "8-13",
         "def": 7,
-        "ap": 4,
+        "ap": 3,
         "xp": 75
       },
       "variants": {},
-      "times_defeated": 2,
+      "times_defeated": 3,
       "first_seen": "2026-09-09",
       "tier": 4
     },
@@ -652,7 +935,7 @@
           "xp": 42
         }
       },
-      "times_defeated": 1,
+      "times_defeated": 2,
       "first_seen": "2026-09-15",
       "tier": 3
     },
@@ -665,9 +948,69 @@
         "xp": 0
       },
       "variants": {},
-      "times_defeated": 2,
+      "times_defeated": 4,
       "first_seen": "2026-09-15",
       "tier": 5
+    },
+    "Red Slime": {
+      "base": {
+        "hp": 25,
+        "atk": "4-6",
+        "def": 2,
+        "ap": 0,
+        "xp": 18
+      },
+      "variants": {
+        "Hardened": {
+          "hp": 37,
+          "atk": "6-8",
+          "def": 4,
+          "ap": 3,
+          "xp": 27
+        }
+      },
+      "times_defeated": 3,
+      "first_seen": "2026-11-06",
+      "tier": 2
+    },
+    "Imp": {
+      "base": {
+        "hp": 11,
+        "atk": "2-5",
+        "def": 0,
+        "ap": 0,
+        "xp": 7
+      },
+      "variants": {},
+      "times_defeated": 3,
+      "first_seen": "2026-12-15",
+      "tier": 1
+    },
+    "Brittle Skeleton": {
+      "base": {
+        "hp": 14,
+        "atk": "2-6",
+        "def": 1,
+        "ap": 0,
+        "xp": 9
+      },
+      "variants": {},
+      "times_defeated": 1,
+      "first_seen": "2026-12-15",
+      "tier": 1
+    },
+    "Frost Sprite": {
+      "base": {
+        "hp": 6,
+        "atk": "1-4",
+        "def": 0,
+        "ap": 0,
+        "xp": 10
+      },
+      "variants": {},
+      "times_defeated": 12,
+      "first_seen": "2026-12-15",
+      "tier": 1
     }
   }
 }
