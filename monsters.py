@@ -59,7 +59,7 @@ __all__ = [
     "Fallen_Warrior", "Noob_Ghost", "Wolf_Pup_Rider", "Javelina",
     "Hydra_Hatchling", "Flayed_One", "Drowned_One",
     "Giant_Diseased_Rat", "Hobgoblin_Arcane_Archer_Apprentice",
-    "Young_Chimera", "Patronus",
+    "Young_Chimera", "Patronus", "Orc_Private",
 
     # Monster AI / special-move functions (public)
     "monster_ai_check",
@@ -78,7 +78,7 @@ __all__ = [
     "chimera_combo_bonus", "chimera_special_dispatcher",
     "patronus_double_strike", "patronus_war_cry", "patronus_power_charge",
     "patronus_first_aid", "patronus_defence_break",
-    "arcane_shot",
+    "arcane_shot", "blood_frenzy", "_tick_blood_frenzy",
     "patronus_ai", "patronus_smite", "_restore_patronus_smite_def",
 
     # Encounter helpers
@@ -1835,6 +1835,43 @@ def chimera_elemental_strike(enemy, warrior):
     show_health(warrior)
     return dealt
 
+def blood_frenzy(enemy, warrior):
+    """ Orc Private special ability blood frenzy. guarnteed trigger on turn 1. Increases 
+    damage based on remaining health. After first trigger and 2 turn cool down trigger
+    chance is 50 percent. Orc private does +1 damage for every 10 perent og hp lost"""
+    if getattr(enemy, "blood_frenzy_cooldown", 0) > 0:
+        return None
+    if enemy.ap <= 0:
+        return None
+
+    enemy.ap -= 1
+    b = lvl_bonus(enemy)
+    # Calculate damage based on remaining health
+    hp_lost = enemy.max_hp - enemy.hp
+    pct_lost = hp_lost / enemy.max_hp
+    rage_bonus = min(9, int(pct_lost * 10))  # +1 damage for every 10% HP lost
+    roll = random.randint(enemy.min_atk + b, enemy.max_atk + b) + rage_bonus
+    
+    print(f"\n🩸 {enemy.display_name} enters a blood frenzy! (+{rage_bonus} damage)")
+    dealt = monster_deal_damage(enemy, warrior, roll, tag="Blood Frenzy")
+    show_health(warrior)
+    # Set cooldown for next trigger
+    enemy.blood_frenzy_cooldown = 2
+    enemy.blood_frenzy_base_def = enemy.defence
+    enemy.defence = 0
+    return dealt
+
+def _tick_blood_frenzy(enemy):
+    """Restores defence to orc private after blood frenzy usage."""
+    if enemy.defence == 0 and  getattr(enemy, "blood_frenzy_base_def", None) is not None:
+        enemy.defence = enemy.blood_frenzy_base_def
+    if getattr(enemy, "blood_frenzy_cooldown", 0) > 0:
+        enemy.blood_frenzy_cooldown -= 1
+
+
+
+
+
 # ===============================
 # Monsters
 # ===============================
@@ -2111,7 +2148,7 @@ class Flayed_One(Monster):
             xp=30,
             essence=["flayed one essence"],
             defence=3,  # v0.6.15: 4 -> 3 (tier 3 DEF rebalance)
-            ap=4
+            ap=3
         )
         self.loot_drop = "charged jagged rock"
         self.special_move = psychic_shred
@@ -2134,10 +2171,26 @@ class Drowned_One(Monster):
             xp=36,
             essence=["drowned one essence"],
             defence=4,  # v0.6.15: 5 -> 4 (tier 3 DEF rebalance)
-            ap=5
+            ap=3
         )
         self.special_move = psychic_drown
         self.psychic_drown_uses = 3   # hard cap — 3 uses total per fight
+
+class Orc_Private(Monster):
+    def __init__(self):
+        super().__init__(
+            name="Orc Private",
+            hp=42,
+            min_atk=6,
+            max_atk=11,
+            gold=0,
+            xp=40,
+            essence=["orc private essence"],
+            defence=3,
+            ap=4
+        )
+        self.special_move = blood_frenzy
+        self.alpha_regular = True
 
 # ===============================
 # Hidden Boss — Young Chimera
@@ -3119,6 +3172,7 @@ MONSTER_TYPES = [
     (Flayed_One, 3, None),
     (Drowned_One, 3, None),
     (Goblin_Warrior, 3, None),
+    (Orc_Private, 3, "champion"),           # Champion-exclusive T3 alpha
 ]
 
 # ---------- Seasonal monster injection ----------
