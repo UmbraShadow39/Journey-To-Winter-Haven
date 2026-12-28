@@ -14,6 +14,7 @@ from ui_bars import hp_line
 from ui import berserk_meter, refresh_special_state
 from hero import compute_adrenaline_bonus, check_berserk_trigger
 from equipment import get_main_hand_only_atk, get_off_hand_only_atk
+from monsters import _tick_blood_frenzy
 
 from combat_core import (
     get_damage_bonuses, bonus_parts_to_text,
@@ -22,7 +23,7 @@ from combat_core import (
     blind_damage_multiplier, chimera_weakened_multiplier,
     collect_dot_ticks, deactivate_berserk,
     apply_turn_stop, _stone_absorb_charge,
-    chimera_passive_heal, tick_entangle,
+    chimera_passive_heal, tick_entangle, 
     DMG_EMOJI, fmt_part, dot_math_breakdown,
     _cjr_absorb, _cjr_rock, cjr_bar,
     fallen_warp_should_trigger,
@@ -365,6 +366,7 @@ def enemy_attack(enemy, warrior, resolve_special=True):
 
     # ── ENTANGLE CHECK — before anything else ──
     entangle_result = tick_entangle(enemy)
+    _tick_blood_frenzy(enemy)  # v0.8.11: Blood Frenzy ticks at start of enemy turn
     if entangle_result == 'skip':
         return 0  # enemy did nothing
     # entangle_result == 'half' → halve damage below (flag stored)
@@ -469,6 +471,13 @@ def enemy_attack(enemy, warrior, resolve_special=True):
             "⚔️  The Goblin Warrior charges with a guttural war cry!",
             "⚔️  The Goblin Warrior slashes with practiced fury!",
             "⚔️  The Goblin Warrior lunges forward, blade first!",
+        ]))
+    elif enemy.name == "Orc Private":
+        print(random.choice([
+            "⚔️  The Orc Private drives forward with a disciplined thrust!",
+            "⚔️  The Orc Private swings wide with brutal force!",
+            "⚔️  The Orc Private snarls and hammers down an overhead strike!",
+            "⚔️  The Orc Private closes distance with a shield-first charge!",
         ]))
 
     # Roll damage (Normal Attack)
@@ -605,7 +614,9 @@ def _fire_weapon_native_procs(warrior, weapon, enemy, actual):
 
     # --- Javelina Tusk: bleed ---
     tusk_bleed = getattr(weapon, "bleed_turns", 0)
-    if tusk_bleed > 0 and actual > 0 and enemy.is_alive():
+    tusk_names = ("Javelina Tusk", "Sharpened Tusk")
+    if (tusk_bleed > 0 and actual > 0 and enemy.is_alive()
+            and getattr(weapon, "name", "") in tusk_names):
         dmg_min = getattr(weapon, "bleed_dmg_min", 1)
         dmg_max = getattr(weapon, "bleed_dmg_max", dmg_min)
         enemy.bleed_turns   = tusk_bleed

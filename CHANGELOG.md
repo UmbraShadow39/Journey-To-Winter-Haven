@@ -9,6 +9,11 @@ For full version-by-version detail see [DEVLOG.md](DEVLOG.md).
 
 ## v0.8 ERA — Terminal Polish & Quest Foundations
 
+## v0.8.18 — Orc Private (T3 Champion), Blood Frenzy Charm & Cooldown Trinket System
+*December 2026 | Session 45 | T3 Champion-exclusive alpha monster, new cooldown-based trinket type, 7 files changed*
+
+Built the **Orc Private** (T3 Champion-exclusive alpha_regular, HP 42, ATK 6-11, DEF 3, AP 4, XP 40) — a disciplined orcish soldier with Blood Frenzy special (converts own DEF to bonus ATK for one devastating strike, DEF restores next turn). Uses `alpha_regular` AI: guaranteed special turn 1, 50% chance after. Built the **Blood Frenzy Charm** trinket — a new **cooldown-based trinket type** (the game's third, alongside charge-based Waterlogged Stone and consumable Trinket of Berserk). Activation converts a percentage of player DEF into bonus ATK for one immediate attack; DEF is reduced for 1 turn then auto-restores. Rarity scaling: 20% DEF conversion (Poor) → 80% (Mythril), cooldown 3 turns (Poor) → 1 turn (Mythril). Minimum 1 ATK bonus guaranteed. Added `trinket_is_charm` detection flag in combat menu, cooldown display label ("Blood Frenzy (Ready)" / "Blood Frenzy (CD:X)"), and full cleanup in `reset_between_rounds()`. Added 5 new Equipment attributes (`def_convert_pct`, `charm_cooldown`, `charm_cd_left`, `charm_def_lost`, `charm_active`). Added Orc Private to bestiary, debug monster spawner (#27), and debug loot manager (#51). Files changed: `shared.py`, `equipment.py`, `combat_core.py`, `combat_boss.py`, `combat_attacks.py`, `debug.py`, `bestiary.py`.
+
 ## v0.8.17 — Frost Bolt Rework, Berserk Nerf, Magic Damage Tracking
 *December 2026 | Session 44 | Frost Bolt learning overhaul, frost DoT, auto-rank casting, magic damage pipeline, berserk rebalance, 8 files changed*
 

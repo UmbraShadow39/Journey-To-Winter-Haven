@@ -2324,6 +2324,17 @@ def reset_between_rounds(hero, full_rest=False):
     if hasattr(hero, "flayed_charges_applied"):
         del hero.flayed_charges_applied
 
+    # --- Blood Frenzy Charm — restore DEF and clear cooldown between rounds ---
+    charm = hero.equipment.get("trinket") if hasattr(hero, "equipment") else None
+    if charm and getattr(charm, "name", "") == "Blood Frenzy Charm":
+        if getattr(charm, "charm_active", False):
+            def_lost = getattr(charm, "charm_def_lost", 0)
+            if def_lost > 0:
+                hero.defence += def_lost
+            charm.charm_active   = False
+            charm.charm_def_lost = 0
+        charm.charm_cd_left = 0  # cooldown resets between fights
+
     # --- Charged Jagged Rock — reset pool and charges between rounds ---
     # Enemy debuff naturally expires with the enemy; player ATK returns to base+base_atk
     rock = hero.equipment.get("trinket") if hasattr(hero, "equipment") else None
@@ -2849,6 +2860,92 @@ def use_waterlogged_stone(warrior):
     return "bonus" if is_bonus else True   # bonus = no turn cost
 
 
+def use_blood_frenzy_charm(warrior, enemy):
+    """
+    Player action — activate Blood Frenzy Charm.
+    Converts X% of current DEF into bonus ATK (min +1), immediately
+    rolls an attack via player_basic_attack with the bonus, then DEF
+    drops for 1 turn. DEF restores at the start of the player's next
+    turn (tick_blood_frenzy_charm) or on combat end (reset_between_rounds).
+    Costs the player's attack action (turn_spent = True).
+    """
+    from combat_attacks import player_basic_attack
+
+    charm = warrior.equipment.get("trinket") if hasattr(warrior, "equipment") else None
+    if not charm or charm.name != "Blood Frenzy Charm":
+        print("No Blood Frenzy Charm equipped.")
+        return False
+
+    # Cooldown check
+    cd_left = getattr(charm, "charm_cd_left", 0)
+    if cd_left > 0:
+        print(f"\n🩸 Blood Frenzy Charm is on cooldown ({cd_left} turn{'s' if cd_left != 1 else ''} remaining).")
+        return False
+
+    # Calculate DEF conversion
+    convert_pct = getattr(charm, "def_convert_pct", 0.25)
+    current_def = getattr(warrior, "defence", 0)
+    def_lost    = max(1, int(current_def * convert_pct))  # min 1 DEF lost
+    atk_bonus   = max(1, def_lost)                         # min +1 ATK guaranteed
+
+    print(f"\n🩸 You grip the Blood Frenzy Charm — dark energy surges through you!")
+    print(f"   DEF {current_def} → {current_def - def_lost}  (−{def_lost})")
+    print(f"   ATK boosted by +{atk_bonus} for this strike!")
+
+    # Apply DEF penalty
+    warrior.defence -= def_lost
+    charm.charm_def_lost = def_lost
+    charm.charm_active   = True
+
+    # Start cooldown
+    charm.charm_cd_left = charm.charm_cooldown
+
+    # Temporarily boost ATK for the attack
+    warrior.min_atk += atk_bonus
+    warrior.max_atk += atk_bonus
+
+    # Immediate attack roll
+    space()
+    print("⚔️  You strike with frenzied power!")
+    _atk = player_basic_attack(warrior, enemy)
+
+    # Remove the ATK bonus after the attack
+    warrior.min_atk -= atk_bonus
+    warrior.max_atk -= atk_bonus
+
+    # Log the attack
+    if _atk:
+        log_attack(warrior.name, enemy.display_name, _atk["roll"], _atk["actual"], _atk["blocked"],
+                   bonus_parts=_atk.get("bonus_parts"), effect_tag=_atk.get("elem_tag", ""),
+                   is_player=True, is_special=False)
+
+    log(f"  [TRINKET] Blood Frenzy Charm — +{atk_bonus} ATK, −{def_lost} DEF (1 turn)")
+    show_health(warrior)
+    return True
+
+
+def tick_blood_frenzy_charm(warrior):
+    """
+    Called at the start of the player's turn.
+    If the charm DEF debuff is active, restore the lost DEF and clear the flag.
+    Also tick the cooldown down by 1.
+    """
+    charm = warrior.equipment.get("trinket") if hasattr(warrior, "equipment") else None
+    if not charm or charm.name != "Blood Frenzy Charm":
+        return
+
+    # Restore DEF if the debuff is active
+    if getattr(charm, "charm_active", False):
+        def_lost = getattr(charm, "charm_def_lost", 0)
+        if def_lost > 0:
+            warrior.defence += def_lost
+            print(f"🩸 Blood Frenzy fades — DEF restored to {warrior.defence}.")
+        charm.charm_active   = False
+        charm.charm_def_lost = 0
+
+    # Tick cooldown
+    if getattr(charm, "charm_cd_left", 0) > 0:
+        charm.charm_cd_left -= 1
 
 
 

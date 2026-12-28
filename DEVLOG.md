@@ -8,6 +8,63 @@ Entries are ordered newest to oldest. Era headers mark major version milestones.
 
 # ── v0.8 ERA — Terminal Polish & Quest Foundations ──────────────────────
 
+## v0.8.18 — Orc Private (T3 Champion), Blood Frenzy Charm & Cooldown Trinket System
+*December 2026 | Session 45*
+
+### Context
+The Champion difficulty's T3 roster needed a true heavy-hitter — an orcish soldier
+that fights with discipline but can erupt into a blood-fuelled frenzy. The Orc Private
+also introduces the game's third trinket archetype: cooldown-based activatables,
+sitting alongside charge-based (Waterlogged Stone) and consumable (Trinket of Berserk).
+
+### Orc Private Monster (monsters.py — already existed)
+- Class: `Orc_Private` — T3 Champion-exclusive alpha_regular
+- Stats: HP 42, ATK 6-11, DEF 3, AP 4, XP 40
+- Special: `blood_frenzy()` — converts own DEF to ATK bonus for one massive strike,
+  DEF restores on its next turn via `_tick_blood_frenzy()`
+- AI: `alpha_regular` — guaranteed special on turn 1, 50% chance after
+- Registered in `MONSTER_TYPES` as `(Orc_Private, 3, "champion")`
+
+### Blood Frenzy Charm — Cooldown Trinket (equipment.py, shared.py)
+New trinket type with per-rarity scaling:
+
+| Rarity    | DEF→ATK % | Cooldown |
+|-----------|-----------|----------|
+| Poor      | 20%       | 3 turns  |
+| Normal    | 30%       | 3 turns  |
+| Uncommon  | 40%       | 3 turns  |
+| Rare      | 50%       | 2 turns  |
+| Epic      | 60%       | 2 turns  |
+| Legendary | 70%       | 1 turn   |
+| Mythril   | 80%       | 1 turn   |
+
+Design: activation sacrifices DEF for a powerful immediate attack. DEF drops for 1
+turn then auto-restores. Minimum 1 ATK bonus guaranteed (floor prevents zero-DEF
+waste). Equipment class gained 5 new attributes: `def_convert_pct`, `charm_cooldown`,
+`charm_cd_left`, `charm_def_lost`, `charm_active`.
+
+### Combat Integration (combat_core.py, combat_boss.py, combat_attacks.py)
+- `use_blood_frenzy_charm(warrior, enemy)` — calculates DEF conversion, applies
+  penalty, fires `player_basic_attack()` with boosted ATK, removes ATK bonus after,
+  starts cooldown
+- `tick_blood_frenzy_charm(warrior)` — restores DEF if `charm_active`, ticks cooldown
+- `trinket_is_charm` flag — third detection type alongside `trinket_is_charge_based`
+  and `trinket_is_consumable`
+- Menu label shows "Blood Frenzy (Ready)" or "Blood Frenzy (CD:X)"
+- Cleanup in `reset_between_rounds()` — restores any lingering DEF loss, resets cooldown
+- 4 custom attack flavour lines for Orc Private basic attacks
+
+### Debug & Bestiary (debug.py, bestiary.py)
+- Orc Private: monster spawner #27, tier 3 (Champion-exclusive)
+- Blood Frenzy Charm: loot manager #51 (uses existing `make_loot` path)
+- Bestiary entry added by Nathan (Session 45)
+
+### Files Changed (7)
+`shared.py`, `equipment.py`, `combat_core.py`, `combat_boss.py`,
+`combat_attacks.py`, `debug.py`, `bestiary.py`
+
+---
+
 ## v0.8.17 — Frost Bolt Rework, Berserk Nerf, Magic Damage Tracking
 *December 2026 | Session 44*
 

@@ -428,6 +428,12 @@ class Equipment:
         ring_min_dmg=0,           # Frost Ring — min Ice Bolt damage per charge
         ring_max_dmg=0,           # Frost Ring — max Ice Bolt damage per charge
         refill_ap=1,              # Frost Ring — legacy field (refill is now 1 AP = 2 charges)
+        # ── Blood Frenzy Charm (Orc Private loot) ──
+        def_convert_pct=0.0,      # Blood Frenzy Charm — % of DEF converted to ATK
+        charm_cooldown=0,         # Blood Frenzy Charm — turns between uses
+        charm_cd_left=0,          # Blood Frenzy Charm — remaining cooldown turns
+        charm_def_lost=0,         # Blood Frenzy Charm — DEF to restore next turn
+        charm_active=False,       # Blood Frenzy Charm — True while DEF is reduced
     ):
         self.name             = name
         self.base_name        = name   # preserved for socket rename/revert
@@ -503,6 +509,12 @@ class Equipment:
         self.ring_min_dmg       = ring_min_dmg
         self.ring_max_dmg       = ring_max_dmg
         self.refill_ap          = refill_ap
+        # Blood Frenzy Charm
+        self.def_convert_pct    = def_convert_pct
+        self.charm_cooldown     = charm_cooldown
+        self.charm_cd_left      = charm_cd_left
+        self.charm_def_lost     = charm_def_lost
+        self.charm_active       = charm_active
 
     # ---------- Socket system helpers (v0.6.16) ----------
 

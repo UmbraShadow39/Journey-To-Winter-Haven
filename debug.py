@@ -39,8 +39,9 @@ from monsters import (
     Flayed_One, Drowned_One, Goblin_Warrior, Patronus,
     Giant_Diseased_Rat,
     Hobgoblin_Arcane_Archer_Apprentice,
+    Orc_Private,
 )
-from collectibles import Giant_Animated_Jack_O_Lantern, The_Trickster, Female_Werewolf, Frost_Sprite, Frost_Goblin
+from collectibles import Giant_Animated_Jack_O_Lantern, The_Trickster, Female_Werewolf, Frost_Sprite, Frost_Goblin, Frost_Duergar
 from hero import SKILL_DEFS, Warrior, compute_adrenaline_bonus, check_berserk_trigger
 from ui import refresh_special_state
 
@@ -689,6 +690,8 @@ def _debug_loot_menu(warrior):
         ("48", "Frost Shield            (shield)    — Frost Duergar",            "DEBUG_FROST_SHIELD"),
         ("49", "Winter Cloak            (cape)      — Lady of Winter",           "DEBUG_WINTER_CLOAK"),
         ("50", "Ring of Blizzard        (ring)      — Lady of Winter",           "DEBUG_RING_OF_BLIZZARD"),
+        # v0.08 — Orc Private drop
+        ("51", "Blood Frenzy Charm    (trinket)   — Orc Private",             "Orc Private"),
     ]
 
     # Categorized view for display
@@ -1758,6 +1761,8 @@ def monster_select_menu():
     print("23) Hobgoblin Arcane Archer Apprentice (Warrior-exclusive)")
     print("24) Frost Sprite (Winter Solstice — Dark Folklore)")
     print("25) Frost Goblin (Winter Solstice — Dark Folklore T2)")
+    print("26) Frost Duergar (Winter Solstice — Dark Folklore T3)")
+    print("27) Orc Private (Champion-exclusive)")
     print("0) Cancel")
     print("==========================")
 
@@ -1789,6 +1794,8 @@ def monster_select_menu():
         "23": Hobgoblin_Arcane_Archer_Apprentice,
         "24": Frost_Sprite,
         "25": Frost_Goblin,
+        "26": Frost_Duergar,
+        "27": Orc_Private,
     }
 
     # NEW — tier lookup (logic only)
@@ -1809,6 +1816,8 @@ def monster_select_menu():
         "23": 2,  # Hobgoblin Arcane Archer Apprentice (Warrior-exclusive)
         "24": 1,  # Frost Sprite (Winter Solstice — Dark Folklore)
         "25": 2,  # Frost Goblin (Winter Solstice — Dark Folklore T2)
+        "26": 3,  # Frost Duergar (Winter Solstice — Dark Folklore T3)
+        "27": 3,  # Orc Private (Champion-exclusive)
     }
 
     if choice == "0":

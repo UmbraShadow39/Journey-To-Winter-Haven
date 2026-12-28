@@ -43,6 +43,7 @@ from combat_core import (
     collect_dot_ticks, dot_math_breakdown,
     _xp_with_difficulty_mult,
     tick_war_cry, resolve_player_turn_stop,
+    use_blood_frenzy_charm, tick_blood_frenzy_charm,
     _stone_absorb_charge, use_consumable_trinket,
     use_waterlogged_stone, offer_loot,
     rest_phase, reset_between_rounds,
@@ -1564,6 +1565,9 @@ def battle_inner(warrior, enemy, skip_rest=False, round_num=0):
                     # resets. See roll_fatigue_save() for full mechanic.
                     roll_fatigue_save(warrior, turn_count, enemy, is_player=True)
 
+                    # --- Blood Frenzy Charm: restore DEF + tick cooldown ---
+                    tick_blood_frenzy_charm(warrior)
+
                     # --- GOBLIN DUST STAGE 1 (The only stage that skips a turn) ---
                     if getattr(warrior, "blind_type", "") == "goblin_dust" and warrior.blind_turns == 3:
                         # If we already skipped last turn (e.g. Paralyzed then Blinded)
@@ -1825,7 +1829,8 @@ def battle_inner(warrior, enemy, skip_rest=False, round_num=0):
                 # or is a one-shot consumable (Trinket of Berserk).
                 trinket_is_charge_based = trinket_item is not None and getattr(trinket_item, "stone_max_charges", 0) > 0
                 trinket_is_consumable   = trinket_item is not None and getattr(trinket_item, "consume_on_use", False)
-                has_trinket   = trinket_is_charge_based or trinket_is_consumable
+                trinket_is_charm        = trinket_item is not None and getattr(trinket_item, "charm_cooldown", 0) > 0
+                has_trinket   = trinket_is_charge_based or trinket_is_consumable or trinket_is_charm
                 trinket_charges = trinket_item.stone_charges if trinket_is_charge_based else 0
                 trinket_max     = trinket_item.stone_max_charges if trinket_is_charge_based else 0
                 # Build the menu label based on which type of trinket
@@ -1833,6 +1838,9 @@ def battle_inner(warrior, enemy, skip_rest=False, round_num=0):
                     trinket_label = f"Stone ({trinket_charges}/{trinket_max})"
                 elif trinket_is_consumable:
                     trinket_label = f"Crush ({trinket_item.name})"
+                elif trinket_is_charm:
+                    cd_left = getattr(trinket_item, "charm_cd_left", 0)
+                    trinket_label = "Blood Frenzy (Ready)" if cd_left <= 0 else f"Blood Frenzy (CD:{cd_left})"
                 else:
                     trinket_label = ""
 
@@ -2166,6 +2174,15 @@ def battle_inner(warrior, enemy, skip_rest=False, round_num=0):
                         used = use_consumable_trinket(warrior, trinket_item)
                         if used:
                             log(f"  [RESULT] {warrior.name} HP: {warrior.hp}/{warrior.max_hp}")
+                            turn_spent = True
+                        else:
+                            continue
+                    elif trinket_is_charm:
+                        # Cooldown-based activatable trinket (Blood Frenzy Charm)
+                        log(f"  [PLAYER] chose Blood Frenzy Charm")
+                        used = use_blood_frenzy_charm(warrior, enemy)
+                        if used:
+                            log(f"  [RESULT] {enemy.display_name} HP: {enemy.hp}/{enemy.max_hp}")
                             turn_spent = True
                         else:
                             continue

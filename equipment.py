@@ -843,6 +843,27 @@ WATERLOGGED_STONE_STATS = {
 }
 
 # ----------------------------------------------------------------
+# Blood Frenzy Charm  (trinket) — Orc Private drop
+# Activatable: convert X% of current DEF to bonus ATK for one
+# immediate attack (via player_basic_attack). DEF drops for 1 turn
+# then restores at the start of the player's next turn.
+# Minimum +1 ATK guaranteed even if DEF conversion rounds to 0.
+# Cooldown (turns between uses) decreases at higher rarities.
+#   poor-uncommon : 3-turn cooldown
+#   rare-epic     : 2-turn cooldown
+#   legendary-mythril : 1-turn cooldown
+# ----------------------------------------------------------------
+BLOOD_FRENZY_CHARM_STATS = {
+    "poor":      {"def_convert_pct": 0.20, "cooldown": 3},
+    "normal":    {"def_convert_pct": 0.30, "cooldown": 3},
+    "uncommon":  {"def_convert_pct": 0.40, "cooldown": 3},
+    "rare":      {"def_convert_pct": 0.50, "cooldown": 2},
+    "epic":      {"def_convert_pct": 0.60, "cooldown": 2},
+    "legendary": {"def_convert_pct": 0.70, "cooldown": 1},
+    "mythril":   {"def_convert_pct": 0.80, "cooldown": 1},
+}
+
+# ----------------------------------------------------------------
 # Wolf Pelt  (armor)
 # poor:     +1 def
 # normal:   +1 def, +1 max_hp
@@ -1679,6 +1700,17 @@ def make_loot(monster_name, monster_level=1, round_num=0, forced_rarity=None):
             max_ap_bonus      = WATERLOGGED_STONE_STATS[rarity]["max_ap_bonus"],
             stone_max_charges = WATERLOGGED_STONE_STATS[rarity]["max_charges"],
             stone_charges     = 0,
+        ),
+
+        "Orc Private": lambda: Equipment(
+            name             = "Blood Frenzy Charm",
+            slot             = "trinket",
+            rarity           = rarity,
+            def_convert_pct  = BLOOD_FRENZY_CHARM_STATS[rarity]["def_convert_pct"],
+            charm_cooldown   = BLOOD_FRENZY_CHARM_STATS[rarity]["cooldown"],
+            charm_cd_left    = 0,       # 0 = ready to use
+            charm_def_lost   = 0,       # tracks DEF to restore next turn
+            charm_active     = False,   # True while DEF is reduced
         ),
 
         # ── Noob-exclusive: Giant Diseased Rat — stolen loot ──
